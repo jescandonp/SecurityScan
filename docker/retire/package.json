@@ -1,0 +1,6 @@
+{
+  "name": "warscan-retire",
+  "private": true,
+  "description": "Retire.js fijado para warscan-sast; instalar con npm ci --ignore-scripts",
+  "dependencies": { "retire": "6.1.2" }
+}

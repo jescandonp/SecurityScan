@@ -1,0 +1,13 @@
+.git
+.venv
+.env
+out
+work
+tests
+docs
+*.war
+*.jar
+*.zip
+*.tar*
+**/__pycache__
+**/*.pyc

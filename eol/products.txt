@@ -1,0 +1,9 @@
+# Productos de endoflife.date que alimentan ARQ-* (RF-18). Uno por línea.
+eclipse-temurin
+oracle-jdk
+spring-boot
+spring-framework
+spring-security
+tomcat
+angular
+nodejs
