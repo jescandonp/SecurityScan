@@ -15,7 +15,7 @@ cd "$HERE"
 # shellcheck disable=SC1091
 set -a; . ./.env; set +a
 REGISTRY=${REGISTRY:-local}
-WARSCAN_VERSION=${WARSCAN_VERSION:-0.1.0}
+WARSCAN_VERSION=${WARSCAN_VERSION:-0.2.0}
 CORE="$REGISTRY/warscan-core:$WARSCAN_VERSION"
 
 die() { echo "warscan: $*" >&2; exit 2; }
@@ -40,13 +40,16 @@ cmd_scan() {
   [ -e "$input" ] || die "no existe la entrada: $input"
   compose_ok
   INPUT_DIR=$(cd "$(dirname "$input")" && pwd)/$(basename "$input")
-  [ -d "$INPUT_DIR" ] || INPUT_DIR=$(dirname "$INPUT_DIR")   # un archivo: se monta su carpeta
+  INPUT_ONLY=""
+  if [ ! -d "$INPUT_DIR" ]; then              # un archivo: se monta su carpeta y se analiza solo él
+    INPUT_ONLY=$(basename "$INPUT_DIR"); INPUT_DIR=$(dirname "$INPUT_DIR")
+  fi
   mkdir -p "$out"
   chmod 2770 "$out" 2>/dev/null || true                         # grupo con escritura, sin "otros"
   OUT_DIR=$(cd "$out" && pwd)
   OUT_GID=$(stat -c %g "$OUT_DIR" 2>/dev/null || echo 10001)
   PROJECT=$project
-  export INPUT_DIR OUT_DIR OUT_GID PROJECT
+  export INPUT_DIR INPUT_ONLY OUT_DIR OUT_GID PROJECT
   echo "warscan: entrada=$INPUT_DIR salida=$OUT_DIR proyecto=$PROJECT bases=$DB_TAG"
   rc=0
   docker compose up --abort-on-container-failure --remove-orphans report || rc=$?

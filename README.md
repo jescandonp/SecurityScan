@@ -4,8 +4,9 @@ Escáner estático de seguridad para entregas **WAR y código fuente** (Spring B
 100 % en Docker y sin red durante el análisis. **Herramienta de uso interno del equipo.**
 
 Especificación: `Alcance_y_Especificacion_Escaner_WAR_v2.md` v2.2 (5-dic-2026).
-Estado: **Fase 0** (esqueleto y cadena de suministro). Las etapas de análisis aún no existen:
-una corrida hoy valida la cadena de contenedores, el enmascarador y la prueba de canarios.
+Estado: **Fase 1**. Implementadas: cadena de contenedores, enmascarador, prueba de canarios y
+`prepare` (ingesta, desempaquetado seguro, stack por WAR y fin de soporte). Las demás etapas de
+análisis llegan en las fases 2 a 6.
 
 ## Requisitos del equipo
 
@@ -75,5 +76,5 @@ python -m pytest                       # unitarias + prueba de canarios en Pytho
 scripts/canary-docker.sh               # prueba de canarios dentro de los contenedores
 ```
 
-Documentación: `docs/FASE0.md` (resultados), `docs/SUPUESTOS.md` (decisiones), `docs/FLAGS.md`
+Documentación: `docs/FASE0.md` y `docs/FASE1.md` (resultados), `docs/CONFIG.md` (configuración), `docs/SUPUESTOS.md` (decisiones), `docs/FLAGS.md`
 (flags validados contra cada versión fijada).

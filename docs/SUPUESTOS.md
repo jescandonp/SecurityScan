@@ -20,6 +20,13 @@ Estado: **D** = decidido por el propietario, **P** = propuesta del constructor, 
 | S-13 | `trusted_root.json` de Sigstore | Copia fijada por hash en `docker/sigstore/`, para verificar sin consultar TUF en red durante la construcción. Revisar cuando Sigstore rote raíces. | P |
 | S-14 | `canary-check` sin Gitleaks | Si Gitleaks no puede ejecutarse, la etapa **falla** (código 3), no se da por limpia. | P |
 | S-15 | Corrida nueva | `run-init` (al inicio de `prepare`) borra estados, logs y registro de secretos de la corrida anterior; no toca el material desempaquetado. | P |
+| S-19 | Java EOL (ARQ-01) | Producto por defecto `oracle-jdk` y fecha de fin del soporte «Premier»: Java 8 queda sin soporte (coincide con ARQ-01 de la referencia). Efecto colateral: Java 17 también aparece sin soporte desde el 30-sep-2026. Configurable con `java_eol_product`. | P |
+| S-20 | Severidad de ARQ automáticos | Fin de soporte → Media; librería interna SNAPSHOT → Baja; archivo rechazado → Alta. La referencia no publica la severidad de ARQ-01/02. | P |
+| S-21 | Fecha de referencia EOL | La etiqueta AAAA-MM-DD de `warscan-db`, no el reloj, para que dos corridas con las mismas bases den lo mismo (AC-T3). Con bases sin fecha se usa el día de ejecución y se avisa. | P |
+| S-22 | Archivo rechazado | Un WAR o zip con zip-slip, bomba, enlaces o corrupto no se desempaqueta; el resto sigue, se genera ARQ-ARCHIVO-RECHAZADO y `prepare` queda en fallo (código 3) para que nadie dé por analizada una entrega incompleta. | P |
+| S-23 | Destino de ejecución | weblogic.xml → weblogic; jboss-web.xml → external; Main-Class de Spring Boot + lib-provided → embedded; SpringBootServletInitializer o web.xml → external; si no, unknown. | P |
+| S-24 | Carpetas omitidas en la ingesta | `node_modules`, `target`, `build`, `dist`, `.angular`, `.idea`, `.vscode` (dependencias y compilados del proveedor). `.git` se registra, no se recorre. | P |
+| S-25 | Versión de Angular | Se lee de `main*.js` (constructor `Version("x.y.z")` junto a la cadena `ng-version`). Si no se encuentra, «desconocida». El inventario completo del front es de la Fase 4. | P |
 | S-16 | Uso interno | Semgrep CE + reglas comunitarias; `warscan-sast` solo en registro privado. | D (5-dic-2026) |
 | S-17 | Entrada | Fuente + WAR del mismo commit, sin compilar. | D (5-dic-2026) |
 | S-18 | PDF | Sin logo ni contraseña; tamaño carta. | D (5-dic-2026) |

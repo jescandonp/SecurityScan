@@ -23,7 +23,10 @@ def decide(states: dict[str, dict[str, Any]], usage_error: bool = False,
             codes.add(5)
             reasons.append(f"{name}: violación de confidencialidad")
         elif res == FALLO:
-            if st.get("obligatoria", True):
+            if (st.get("detalles") or {}).get("uso"):
+                codes.add(2)
+                reasons.append(f"{name}: error de uso o configuración")
+            elif st.get("obligatoria", True):
                 codes.add(3)
                 reasons.append(f"{name}: falló (obligatoria)")
             else:

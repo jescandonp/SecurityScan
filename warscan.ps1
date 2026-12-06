@@ -24,7 +24,7 @@ Get-Content .env | Where-Object { $_ -match '^\s*[^#].*=' } | ForEach-Object {
   Set-Item -Path "Env:$($k.Trim())" -Value $v.Trim()
 }
 if (-not $env:REGISTRY) { $env:REGISTRY = "local" }
-if (-not $env:WARSCAN_VERSION) { $env:WARSCAN_VERSION = "0.1.0" }
+if (-not $env:WARSCAN_VERSION) { $env:WARSCAN_VERSION = "0.2.0" }
 $Core = "$($env:REGISTRY)/warscan-core:$($env:WARSCAN_VERSION)"
 
 function Test-Compose {
@@ -42,6 +42,7 @@ function Invoke-Scan {
   Test-Compose
   $item = Get-Item (Resolve-Path $InputPath)
   $env:INPUT_DIR = if ($item.PSIsContainer) { $item.FullName } else { $item.DirectoryName }
+  $env:INPUT_ONLY = if ($item.PSIsContainer) { "" } else { $item.Name }
   $env:OUT_DIR = (New-Item -Force -ItemType Directory $Out).FullName
   $env:OUT_GID = "10001"   # Docker Desktop no aplica permisos POSIX a los bind mounts
   $env:PROJECT = $Project
