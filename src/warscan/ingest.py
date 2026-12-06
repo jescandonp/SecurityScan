@@ -59,6 +59,7 @@ class Inventory:
     entradas: list[dict] = field(default_factory=list)   # archivos de primer nivel con SHA-256
     wars: list[WarEntry] = field(default_factory=list)
     sql: list[dict] = field(default_factory=list)
+    sql_paths: list[tuple[Path, str]] = field(default_factory=list)   # no va al manifiesto
     readme: list[str] = field(default_factory=list)
     fuentes: list[dict] = field(default_factory=list)     # raíces de código fuente detectadas
     despliegue: list[str] = field(default_factory=list)
@@ -117,6 +118,7 @@ def _scan_tree(root: Path, label: str, inv: Inventory, containers: list[tuple[Pa
             containers.append((p, shown))
         elif low.endswith(".sql"):
             inv.sql.append({"ruta": shown, "sha256": sha256_file(p), "bytes": p.stat().st_size})
+            inv.sql_paths.append((p, shown))
         elif low.startswith("readme"):
             inv.readme.append(shown)
         elif any(rx.search(rel) for rx in DEPLOY_PATTERNS):
@@ -203,3 +205,18 @@ def write_manifest(work: Path, inv: Inventory, extra: dict) -> Path:
     out.write_text(json.dumps(doc, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
                    encoding="utf-8")
     return out
+
+
+def copy_sql(inv: Inventory, work: Path) -> list[str]:
+    """Copia los .sql a /work/sql para la etapa `sql` (nombres únicos y seguros)."""
+    dest = work / "sql"
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True)
+    taken: set[str] = set()
+    names = []
+    for src, _shown in inv.sql_paths:
+        name = safe_id(src.stem, taken) + ".sql"
+        shutil.copyfile(src, dest / name)
+        names.append(name)
+    return names

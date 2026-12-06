@@ -65,6 +65,13 @@ def commands(war_id: str, war_dir: Path, work: Path, trivy_cache: Path) -> dict[
     }
 
 
+def front_command(war_id: str, synth_dir: Path, work: Path, trivy_cache: Path) -> list[str]:
+    return ["trivy", "fs", "--cache-dir", str(trivy_cache), "--offline-scan", "--skip-db-update",
+            "--skip-java-db-update", "--disable-telemetry", "--skip-version-check", "--scanners", "vuln",
+            "--format", "json", "--output", str(work / "raw" / "trivy-front" / f"{war_id}.json"), "-q",
+            str(synth_dir)]
+
+
 def _env(db: Path) -> dict[str, str]:
     env = dict(os.environ)
     env.update({
@@ -146,7 +153,7 @@ def run() -> int:
     wars = [r["war"] for r in json.loads(stack_file.read_text(encoding="utf-8"))]
     missing = [n for n, p in (("trivy-db", db / "trivy" / "db"), ("trivy-java-db", db / "trivy" / "java-db"),
                               ("grype-db", db / "grype")) if not p.is_dir()]
-    for d in ("sbom", "raw/trivy", "raw/grype", "raw/syft"):
+    for d in ("sbom", "raw/trivy", "raw/grype", "raw/syft", "raw/trivy-front"):
         shutil.rmtree(work / d, ignore_errors=True)
         (work / d).mkdir(parents=True, exist_ok=True)
     if not wars:
@@ -167,6 +174,11 @@ def run() -> int:
     par = max(1, int(os.environ.get("PARALLELISM", "2")))
     with ThreadPoolExecutor(max_workers=par) as pool:
         runs = [r for rs in pool.map(one, sorted(wars)) for r in rs]
+    # Front: package-lock sintético (prepare) → trivy fs sin red (filas heurísticas).
+    synth = work / "front_synth"
+    if synth.is_dir() and "trivy-db" not in missing:
+        for d in sorted(p for p in synth.iterdir() if p.is_dir()):
+            runs.append(_run("trivy-front", front_command(d.name, d, work, tcache), d.name, work, env, reg))
     diff = inventory_diff(work, wars)
     (work / "raw" / "inventory_diff.json").write_text(
         json.dumps(diff, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")

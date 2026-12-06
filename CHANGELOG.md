@@ -1,5 +1,18 @@
 # Cambios
 
+## 0.5.0 (Fase 4, 6-dic-2026)
+
+- `config`: reglas CFG sobre application*/bootstrap* (WAR y JAR internos), fusionadas entre WAR,
+  con controles positivos; `config_secretos.json` con valores enmascarados.
+- `secrets`: keystores y llaves PEM empaquetados + Gitleaks 8.30.0 con `--redact` → `secretos.json`.
+- `sql`: análisis estático de los `.sql` de la entrega → `sql_resumen.json` y SQL-DELTA.
+- `license`: licencias del SBOM y de Trivy → `licencias.json` y LIC-COPYLEFT.
+- `frontend` (imagen sast): Retire.js con firmas locales, source maps, tokens en Web Storage,
+  CSP con unsafe-inline y cabeceras de seguridad del backend.
+- Inventario del front (`front_inventario.json`) y lock sintético que `deps` pasa por Trivy sin red
+  → hallazgos FRT-LIB-* (SheetJS 0.18.5 → 2 CVE).
+- Saneador: no enmascara números ni booleanos de JSON.
+
 ## 0.4.0 (Fase 3, 6-dic-2026)
 
 - `bytecode`: SpotBugs 4.10.5 + Find Security Bugs 1.14.0 sobre las clases propias (XML y

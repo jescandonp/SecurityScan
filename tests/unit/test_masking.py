@@ -123,7 +123,8 @@ def test_sanitize_keeps_json_valid():
     out = sanitize_text(_json.dumps(doc, indent=2))
     back = _json.loads(out)                       # sigue siendo JSON válido
     assert back["security"] == 9 and back["security_por_tipo"] == {"SQL_INJECTION_JDBC": 1}
-    assert back["datasource_url"] != 5 and back["token"] != True  # noqa: E712 - enmascarados
+    # Escalares JSON (contadores) se conservan aunque la clave suene sensible (S-42).
+    assert back["datasource_url"] == 5 and back["token"] is True
 
 
 def test_security_is_not_sensitive_but_uri_is():
@@ -144,3 +145,12 @@ def test_url_inside_json_string_keeps_escape():
     txt = _json.dumps({"mensaje": 'activar "http://apache.org/x/disallow" y "jdbc:oracle:thin:@h:1521/X"'})
     back = _json.loads(sanitize_text(txt))
     assert "apache.org" not in back["mensaje"] and "h:1521" not in back["mensaje"]
+
+
+def test_json_counters_with_sensitive_words_are_kept():
+    text = '{"filas_config_secretos": 3, "heuristica_front": 2, "token_ok": true, "password": "abc123"}'
+    out = sanitize_text(text)
+    assert '"filas_config_secretos": 3' in out and '"heuristica_front": 2' in out and '"token_ok": true' in out
+    assert "abc123" not in out
+    # En properties (clave sin comillas) un número sigue enmascarándose.
+    assert "1234" not in sanitize_text("db.password=1234")

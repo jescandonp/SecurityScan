@@ -134,7 +134,9 @@ def _report() -> int:
     publicados = 0
     for name in ("manifest.json", "stack.json", "eol.json", "cve_detalle.json", "cve_resumen.json",
                  "spotbugs_resumen.json", "spotbugs_seguridad.json", "pmd_resumen.json",
-                 "pmd_violaciones.json", "semgrep_resumen.json", "semgrep_resultados.json"):
+                 "pmd_violaciones.json", "semgrep_resumen.json", "semgrep_resultados.json",
+                 "config_secretos.json", "secretos.json", "sql_resumen.json", "licencias.json",
+                 "front_inventario.json", "front_resumen.json", "retire.json"):
         src = paths.work() / name
         if src.is_file():
             _write_sanitized(src.read_text(encoding="utf-8"), out / name, registry)
@@ -300,6 +302,11 @@ COMMANDS = {
     "decompile": lambda: _guarded("decompile", "jvm", "run_decompile"),
     "pmd": lambda: _guarded("pmd", "jvm", "run_pmd"),
     "sast": lambda: _guarded("sast", "sast"),
+    "frontend": lambda: _guarded("frontend", "front"),
+    "config": lambda: _guarded("config", "configstage", "run_config"),
+    "secrets": lambda: _guarded("secrets", "configstage", "run_secrets"),
+    "sql": lambda: _guarded("sql", "configstage", "run_sql"),
+    "license": lambda: _guarded("license", "configstage", "run_license"),
     "report": _report,
     "canary-check": _canary_check,
     "gate": _gate,

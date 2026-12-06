@@ -80,7 +80,7 @@ def test_merge_sources_and_counts():
     assert by[("tomcat-embed-core", "CVE-2025-24813")].kev
     s = depagg.summarize(rows)
     assert s["filas_cve_libreria"] == len(rows) == 13 + 3
-    assert s["fuentes"] == {"trivy": 13, "solo_grype": 3, "ambas": 2}
+    assert s["fuentes"] == {"trivy": 13, "solo_grype": 3, "ambas": 2, "heuristica_front": 0}
 
 
 def test_merge_same_cve_two_wars_is_one_row():
