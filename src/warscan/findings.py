@@ -3,10 +3,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 SEVERITIES = ("critica", "alta", "media", "baja", "informativa")
+
+
+_VERSION_SUFFIX = re.compile(r"[-_]v?\d+(?:\.\d+)+(?:[-.](?:SNAPSHOT|RC\d*|M\d+|\w*\d\w*))?$", re.I)
+
+
+def stable_component(name: str) -> str:
+    """Nombre del WAR sin la versión, para que la huella no cambie entre releases (RF-50)."""
+    return _VERSION_SUFFIX.sub("", name)
 
 
 @dataclass
@@ -33,7 +42,8 @@ class Finding:
         if self.severity_raw not in SEVERITIES:
             raise ValueError(f"severidad inválida: {self.severity_raw}")
         if not self.fingerprint:
-            key = f"{self.category}|{self.id}|{'|'.join(sorted(self.components))}"
+            comps = sorted({stable_component(c) for c in self.components})
+            key = f"{self.category}|{self.id}|{'|'.join(comps)}"
             self.fingerprint = hashlib.sha256(key.encode()).hexdigest()[:16]
 
 

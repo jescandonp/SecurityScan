@@ -13,6 +13,7 @@ import shutil
 import socket
 import sys
 import time
+from pathlib import Path
 
 from . import __version__, canary, composecheck, gate, logfilter, paths, status, toolversions
 from .masking import SecretRegistry, sanitize_text
@@ -20,7 +21,7 @@ from .masking import SecretRegistry, sanitize_text
 # Etapas del pipeline en el orden de la spec. Las que aún no existen dejan estado `pendiente`.
 PIPELINE_STAGES = (
     "prepare", "deps", "bytecode", "decompile", "pmd", "sast", "frontend", "config", "secrets",
-    "sql", "license", "consolidate", "report", "canary-check",
+    "sql", "license", "consolidate", "diff", "report", "canary-check",
 )
 
 
@@ -198,6 +199,12 @@ def _final_reports(out, registry, log) -> tuple[list[str], list[str]]:
         _INVALID_JSON.append("findings.json")
         return [], []
     files, errors = [], []
+    dsrc = paths.work() / "diff.json"
+    if dsrc.is_file():
+        try:
+            doc["diff"] = json.loads(sanitize_text(dsrc.read_text(encoding="utf-8"), registry))
+        except ValueError:
+            _INVALID_JSON.append("diff.json")
 
     def put(name, fn):
         try:
@@ -211,6 +218,11 @@ def _final_reports(out, registry, log) -> tuple[list[str], list[str]]:
     sarif = report_sarif.render(doc)
     for e in validate.sarif_errors(sarif):
         errors.append(f"SARIF fuera de esquema: {e}")
+    if doc.get("diff"):
+        from . import diff as _diff
+        put("diff.json", lambda p: p.write_text(json.dumps(doc["diff"], ensure_ascii=False, indent=2,
+                                                           sort_keys=True) + "\n", encoding="utf-8"))
+        put("diff.md", lambda p: p.write_text(_diff.render_md(doc["diff"]), encoding="utf-8"))
     put(report_sarif.FILE_NAME, lambda p: p.write_text(
         sanitize_text(json.dumps(sarif, ensure_ascii=False, indent=2), registry), encoding="utf-8"))
     put(report_xlsx.file_name(doc), lambda p: report_xlsx.render(doc, p))
@@ -283,11 +295,50 @@ def _canary_check() -> int:
 def _gate() -> int:
     d = paths.out() / "estado"
     states = status.read_all(d)
-    code, reasons = gate.decide(states)
-    for r in reasons:
+    usage, breached, extra = False, False, []
+    try:
+        from .prepare import load_config
+        ov_dir = Path(os.environ.get("WARSCAN_OVERRIDES", "/overrides"))
+        pol = gate.policy(load_config(ov_dir))
+        project = os.environ.get("PROJECT", "default") or "default"
+        import datetime as dt
+
+        import yaml
+        pfile = next((p for p in (ov_dir / f"{project}.yaml", ov_dir / f"{project.lower()}.yaml") if p.is_file()), None)
+        pdoc = yaml.safe_load(pfile.read_text(encoding="utf-8")) if pfile else None
+        sup, expired = gate.suppressions(pdoc if isinstance(pdoc, dict) else None, dt.date.today())
+        for s in expired:
+            extra.append(f"supresión {s['indice']} vencida el {s['expires']}: el hallazgo vuelve a contar")
+        load = lambda n: json.loads((paths.out() / n).read_text(encoding="utf-8")) \
+            if (paths.out() / n).is_file() else None  # noqa: E731
+        breached, why = gate.evaluate_thresholds(load("findings.json"), load("diff.json"), pol, sup)
+        extra += why
+    except (gate.PolicyError, ValueError) as exc:
+        usage = True
+        extra.append(f"política de compuerta inválida: {exc}")
+    code, reasons = gate.decide(states, usage_error=usage, threshold_breached=breached)
+    for r in reasons + extra:
         print(f"gate: {r}", file=sys.stderr)
     print(f"gate: código de salida {code}", file=sys.stderr)
     return code
+
+
+def _diff_files(args: list[str]) -> int:
+    """Uso: diff-files <base/findings.json> <actual/findings.json> → /out/diff.{json,md}."""
+    from . import diff as _diff
+    if len(args) != 2:
+        print("uso: diff-files <base/findings.json> <actual/findings.json>", file=sys.stderr)
+        return 2
+    try:
+        d = _diff.compare_files(Path(args[0]), Path(args[1]))
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"diff-files: entrada inválida ({exc.__class__.__name__})", file=sys.stderr)
+        return 2
+    out = paths.out()
+    (out / "diff.json").write_text(json.dumps(d, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    (out / "diff.md").write_text(_diff.render_md(d), encoding="utf-8")
+    print(f"diff: {'sin cambios' if d['sin_cambios'] else d['totales']}", file=sys.stderr)
+    return 0
 
 
 def _version() -> int:
@@ -340,6 +391,7 @@ COMMANDS = {
     "prepare": _prepare,
     "deps": lambda: _guarded("deps", "deps"),
     "consolidate": lambda: _guarded("consolidate", "consolidate"),
+    "diff": lambda: _guarded("diff", "diff"),
     "bytecode": lambda: _guarded("bytecode", "jvm", "run_bytecode"),
     "decompile": lambda: _guarded("decompile", "jvm", "run_decompile"),
     "pmd": lambda: _guarded("pmd", "jvm", "run_pmd"),
@@ -366,8 +418,10 @@ def main(argv: list[str] | None = None) -> int:
     if not args or args[0] in ("-h", "--help"):
         print(__doc__)
         print("Etapas:", " ".join(PIPELINE_STAGES))
-        print("Diagnóstico:", "version netcheck check-compose gate")
+        print("Diagnóstico:", "version netcheck check-compose gate diff-files")
         return 0 if args else 2
+    if args[0] == "diff-files":
+        return _diff_files(args[1:])
     code = 0
     for stage in args:
         fn = COMMANDS.get(stage)

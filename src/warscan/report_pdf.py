@@ -18,6 +18,7 @@ from .reportcommon import (
     active,
     base_name,
     coverage_notes,
+    diff_line,
     evidence_text,
     fmt_list,
     overall,
@@ -139,7 +140,8 @@ def render(doc: dict, path: Path) -> Path:
     # 2. Resumen ejecutivo
     S += [P("1. Resumen ejecutivo", h1),
           P(f"Estado general: <font color='{ {'ROJO': '#b91c1c', 'AMARILLO': '#b45309'}.get(light, '#15803d') }'>"
-            f"<b>{light}</b></font>. {_t(why)}"), Spacer(1, 6), chart(res["por_severidad"]), Spacer(1, 6),
+            f"<b>{light}</b></font>. {_t(why)}"), P(_t(diff_line(doc))), Spacer(1, 6), chart(res["por_severidad"]),
+          Spacer(1, 6),
           P(_t(f"{res['hallazgos']} hallazgos ({res['a_confirmar']} a confirmar, {res['manuales']} manuales) y "
                f"{res['controles_positivos']} controles positivos. CVE: {res['cve_filas']} filas, "
                f"{res['cve_distintos']} distintos, {res['cve_kev']} en KEV; {res['cve_filas_heuristicas']} "

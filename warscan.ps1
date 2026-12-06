@@ -1,6 +1,7 @@
 # warscan (Windows, Docker Desktop + WSL2). Equivalente de warscan.sh.
 #
-#   .\warscan.ps1 scan <entrada> [-Out DIR] [-Project NOMBRE]
+#   .\warscan.ps1 scan <entrada> [-Out DIR] [-Project NOMBRE] [-Baseline findings.json]
+#   .\warscan.ps1 diff <base\findings.json> -Actual <actual\findings.json> [-Out DIR]
 #   .\warscan.ps1 doctor | db-info | clean
 #
 # Códigos de salida (spec v2 §5.5): 5 confidencialidad · 3 etapa obligatoria · 2 uso
@@ -11,7 +12,9 @@ param(
   [Parameter(Position = 0)][string]$Command,
   [Parameter(Position = 1)][string]$InputPath,
   [string]$Out = ".\out",
-  [string]$Project = "default"
+  [string]$Project = "default",
+  [string]$Baseline = "",
+  [string]$Actual = ""
 )
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -24,7 +27,7 @@ Get-Content .env | Where-Object { $_ -match '^\s*[^#].*=' } | ForEach-Object {
   Set-Item -Path "Env:$($k.Trim())" -Value $v.Trim()
 }
 if (-not $env:REGISTRY) { $env:REGISTRY = "local" }
-if (-not $env:WARSCAN_VERSION) { $env:WARSCAN_VERSION = "0.6.0" }
+if (-not $env:WARSCAN_VERSION) { $env:WARSCAN_VERSION = "0.7.0" }
 $Core = "$($env:REGISTRY)/warscan-core:$($env:WARSCAN_VERSION)"
 
 function Test-Compose {
@@ -46,6 +49,12 @@ function Invoke-Scan {
   $env:OUT_DIR = (New-Item -Force -ItemType Directory $Out).FullName
   $env:OUT_GID = "10001"   # Docker Desktop no aplica permisos POSIX a los bind mounts
   $env:PROJECT = $Project
+  $env:BASELINE_DIR = ".\overrides"; $env:WARSCAN_BASELINE = ""
+  if ($Baseline) {
+    if (-not (Test-Path $Baseline -PathType Leaf)) { Fail "no existe la corrida base: $Baseline" }
+    $b = Get-Item (Resolve-Path $Baseline)
+    $env:BASELINE_DIR = $b.DirectoryName; $env:WARSCAN_BASELINE = "/baseline/$($b.Name)"
+  }
   $ids = foreach ($img in "core","deps","jvm","sast") {
     $id = docker image inspect -f "{{.Id}}" "$($env:REGISTRY)/warscan-$img`:$($env:WARSCAN_VERSION)" 2>$null
     "$img=$(if ($id) { $id } else { "ausente" })"
@@ -93,13 +102,24 @@ function Invoke-Doctor {
   Write-Host "doctor: todo en verde"
 }
 
+function Invoke-Diff {
+  if (-not $InputPath -or -not $Actual) { Fail "uso: warscan.ps1 diff <base\findings.json> -Actual <actual\findings.json> [-Out DIR]" }
+  $a = Get-Item (Resolve-Path $InputPath); $b = Get-Item (Resolve-Path $Actual)
+  $o = (New-Item -Force -ItemType Directory $Out).FullName
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true `
+    -v "$($a.FullName):/in/base.json:ro" -v "$($b.FullName):/in/actual.json:ro" -v "$($o):/out" `
+    $Core diff-files /in/base.json /in/actual.json
+  exit $LASTEXITCODE
+}
+
 switch ($Command) {
   "scan" { Invoke-Scan }
+  "diff" { Invoke-Diff }
   "doctor" { Invoke-Doctor }
   "db-info" { docker run --rm --network none "$($env:REGISTRY)/warscan-db:$($env:DB_TAG)"; exit $LASTEXITCODE }
   "clean" {
     $a = Read-Host "Esto borra los volúmenes work y db de warscan (material confidencial). ¿Continuar? [s/N]"
     if ($a -match '^(s|si|sí)$') { docker compose --profile gate down -v --remove-orphans } else { "cancelado" }
   }
-  default { Get-Content $PSCommandPath -TotalCount 7 | Select-Object -Skip 1; exit 2 }
+  default { Get-Content $PSCommandPath -TotalCount 8 | Select-Object -Skip 1; exit 2 }
 }

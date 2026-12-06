@@ -1,0 +1,14 @@
+# Plantilla (Fase 6): Azure DevOps con un agente PROPIO (pool self-hosted) con Docker y warscan.
+trigger: none
+pool: { name: warscan-selfhosted }
+steps:
+  - script: |
+      mkdir -p "$(Agent.TempDirectory)/entrega"
+      cp target/*.war "$(Agent.TempDirectory)/entrega/"
+      base=/srv/warscan/base/$(Build.Repository.Name)/findings.json
+      args=""; [ -f "$base" ] && args="--baseline $base"
+      /opt/warscan/warscan.sh scan "$(Agent.TempDirectory)/entrega" --out "$(Agent.TempDirectory)/salida" \
+        --project "$(Build.Repository.Name)" $args
+    displayName: warscan
+  # Para publicar en la pestaña de seguridad: findings.sarif (sin valores secretos) con la
+  # extensión SARIF SAST Scans Tab, solo si el proyecto de Azure DevOps es privado.

@@ -1,0 +1,27 @@
+# Plantilla (Fase 6): GitHub Actions en un runner PROPIO (self-hosted) con Docker y warscan
+# instalado. Nunca en runners alojados por GitHub: el código y los informes son confidenciales.
+# Copiar a .github/workflows/warscan.yml del repositorio de la aplicación y ajustar rutas.
+name: warscan
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+jobs:
+  scan:
+    runs-on: [self-hosted, linux, warscan]
+    steps:
+      - name: Entrega (WAR + fuente del mismo commit)
+        run: |
+          mkdir -p "$RUNNER_TEMP/entrega"
+          cp target/*.war "$RUNNER_TEMP/entrega/"
+      - name: Corrida base (findings.json de la última versión aprobada, guardado en el runner)
+        id: base
+        run: |
+          f=/srv/warscan/base/${{ github.event.repository.name }}/findings.json
+          if [ -f "$f" ]; then echo "args=--baseline $f" >> "$GITHUB_OUTPUT"; fi
+      - name: Analizar
+        run: |
+          /opt/warscan/warscan.sh scan "$RUNNER_TEMP/entrega" --out "$RUNNER_TEMP/salida" \
+            --project "${{ github.event.repository.name }}" ${{ steps.base.outputs.args }}
+      # Códigos: 0 ok · 1 umbral · 4 etapa opcional · 2 uso · 3 etapa obligatoria · 5 confidencialidad.
+      # Los informes se quedan en el runner; no se suben como artefactos públicos.

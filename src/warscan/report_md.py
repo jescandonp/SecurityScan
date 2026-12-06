@@ -9,6 +9,7 @@ from .reportcommon import (
     active,
     base_name,
     coverage_notes,
+    diff_line,
     evidence_text,
     fmt_list,
     overall,
@@ -41,7 +42,7 @@ def render(doc: dict, files: list[str]) -> str:
                                                  for e in rm["entradas"]], 5), ""]
     # 1. Resumen ejecutivo
     L += ["## 1. Resumen ejecutivo", "",
-          f"Estado general: **{light}**. {why}", "",
+          f"Estado general: **{light}**. {why}", "", diff_line(doc), "",
           _table(["Severidad ajustada", "Hallazgos"], [[SEV_LABEL[s], res["por_severidad"].get(s, 0)]
                                                        for s in SEV_ORDER]),
           f"Hallazgos: {res['hallazgos']} ({res['a_confirmar']} requieren confirmación; "

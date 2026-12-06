@@ -15,6 +15,7 @@ from .reportcommon import (
     active,
     base_name,
     coverage_notes,
+    diff_line,
     evidence_text,
     fmt_list,
     overall,
@@ -85,6 +86,7 @@ def render(doc: dict) -> str:
     # Resumen ejecutivo
     H += ["<h2 id='resumen'>1. Resumen ejecutivo</h2>",
           f"<p class='light' style='color:{LIGHT[light]}'>Estado general: {light}</p><p>{_e(why)}</p>",
+          f"<p>{_e(diff_line(doc))}</p>",
           bar_chart_svg(res["por_severidad"]),
           f"<p>{res['hallazgos']} hallazgos ({res['a_confirmar']} a confirmar, {res['manuales']} manuales) y "
           f"{res['controles_positivos']} controles positivos. CVE: {res['cve_filas']} filas, "

@@ -1,7 +1,8 @@
 #!/bin/sh
 # warscan (Linux / WSL). Único requisito en el host: Docker con el plugin compose.
 #
-#   ./warscan.sh scan <entrada> [--out DIR] [--project NOMBRE]
+#   ./warscan.sh scan <entrada> [--out DIR] [--project NOMBRE] [--baseline findings.json]
+#   ./warscan.sh diff <base/findings.json> <actual/findings.json> [--out DIR]
 #   ./warscan.sh doctor        versiones, IDs de imagen vs images.lock, red y compose
 #   ./warscan.sh db-info       manifiesto de la imagen de bases en uso
 #   ./warscan.sh clean         borra los volúmenes work y db (pide confirmación)
@@ -15,7 +16,7 @@ cd "$HERE"
 # shellcheck disable=SC1091
 set -a; . ./.env; set +a
 REGISTRY=${REGISTRY:-local}
-WARSCAN_VERSION=${WARSCAN_VERSION:-0.6.0}
+WARSCAN_VERSION=${WARSCAN_VERSION:-0.7.0}
 CORE="$REGISTRY/warscan-core:$WARSCAN_VERSION"
 
 die() { echo "warscan: $*" >&2; exit 2; }
@@ -29,10 +30,11 @@ compose_ok() {
 cmd_scan() {
   [ $# -ge 1 ] || die "uso: warscan.sh scan <entrada> [--out DIR] [--project NOMBRE]"
   input=$1; shift
-  out="./out"; project="default"
+  out="./out"; project="default"; baseline=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --out) out=$2; shift 2 ;;
+      --baseline) baseline=$2; shift 2 ;;
       --project) project=$2; shift 2 ;;
       *) die "opción desconocida: $1" ;;
     esac
@@ -49,6 +51,12 @@ cmd_scan() {
   OUT_DIR=$(cd "$out" && pwd)
   OUT_GID=$(stat -c %g "$OUT_DIR" 2>/dev/null || echo 10001)
   PROJECT=$project
+  BASELINE_DIR=./overrides; WARSCAN_BASELINE=""
+  if [ -n "$baseline" ]; then
+    [ -f "$baseline" ] || die "no existe la corrida base: $baseline"
+    BASELINE_DIR=$(cd "$(dirname "$baseline")" && pwd); WARSCAN_BASELINE="/baseline/$(basename "$baseline")"
+  fi
+  export BASELINE_DIR WARSCAN_BASELINE
   WARSCAN_IMAGE_IDS=""                        # para RunMeta: ID (digest) de cada imagen usada
   for img in core deps jvm sast; do
     WARSCAN_IMAGE_IDS="$WARSCAN_IMAGE_IDS$img=$(docker image inspect -f '{{.Id}}' "$REGISTRY/warscan-$img:$WARSCAN_VERSION" 2>/dev/null || echo ausente);"
@@ -99,6 +107,19 @@ cmd_dbinfo() {
   docker run --rm --network none "$REGISTRY/warscan-db:$DB_TAG"
 }
 
+cmd_diff() {
+  [ $# -ge 2 ] || die "uso: warscan.sh diff <base/findings.json> <actual/findings.json> [--out DIR]"
+  a=$1; b=$2; shift 2; out="."
+  [ "${1:-}" = "--out" ] && out=$2
+  [ -f "$a" ] && [ -f "$b" ] || die "no existen los findings.json indicados"
+  mkdir -p "$out"
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+    --user "10001:$(stat -c %g "$out" 2>/dev/null || echo 10001)" \
+    -v "$(cd "$(dirname "$a")" && pwd)/$(basename "$a"):/in/base.json:ro" \
+    -v "$(cd "$(dirname "$b")" && pwd)/$(basename "$b"):/in/actual.json:ro" \
+    -v "$(cd "$out" && pwd):/out" "$CORE" diff-files /in/base.json /in/actual.json
+}
+
 cmd_clean() {
   printf "Esto borra los volúmenes work y db de warscan (material confidencial). ¿Continuar? [s/N] "
   read -r ans
@@ -108,8 +129,9 @@ cmd_clean() {
 sub=${1:-}; [ $# -gt 0 ] && shift
 case "$sub" in
   scan) cmd_scan "$@" ;;
+  diff) cmd_diff "$@" ;;
   doctor) cmd_doctor ;;
   db-info) cmd_dbinfo ;;
   clean) cmd_clean ;;
-  *) sed -n '2,11p' "$0"; exit 2 ;;
+  *) sed -n '2,12p' "$0"; exit 2 ;;
 esac

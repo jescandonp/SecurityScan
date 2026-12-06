@@ -105,7 +105,20 @@ def render(doc: dict, path: Path) -> Path:
                                  "perfiles", "destino de ejecución"],
            [[s["war"], s.get("context_root"), s.get("framework"), s.get("java_class_major"), s.get("server"),
              s.get("prod_db"), fmt_list(s.get("profiles")), s.get("execution_target")] for s in doc["stack"]])
-    assert tuple(wb.sheetnames) == SHEETS
+    d = doc.get("diff")
+    if d:   # hoja opcional Diff (RF-52)
+        rows = [[k, f["id"], SEV_LABEL[f["severidad"]], f["titulo"], fmt_list(f.get("cves"), 20)]
+                for k, lst in (("nuevo", d["hallazgos"]["nuevos"]), ("resuelto", d["hallazgos"]["resueltos"]))
+                for f in lst]
+        rows += [["cambio de severidad", c["id"], f"{SEV_LABEL[c['antes']]} -> {SEV_LABEL[c['ahora']]}", c["titulo"], ""]
+                 for c in d["hallazgos"]["cambio_severidad"]]
+        rows += [["cambio de versión", c["libreria"], "", f"{c['de']} -> {c['a']}", ""] for c in d["cve"]["cambio_version"]]
+        rows += [[k, c["cve"], SEV_LABEL[c["severidad"]], f"{c['libreria']} {c['version']}", "KEV" if c["kev"] else ""]
+                 for k, lst in (("CVE nuevo (código)", d["cve"]["nuevos_por_codigo"]),
+                                ("CVE nuevo (base de CVE)", d["cve"]["nuevos_por_base"]),
+                                ("CVE resuelto", d["cve"]["resueltos"])) for c in lst]
+        _sheet(wb, "Diff", ["tipo", "id / CVE", "severidad", "detalle", "CVE / nota"], rows, [24, 26, 22, 60, 30])
+    assert tuple(wb.sheetnames[:6]) == SHEETS
     # Metadatos fijos: dos corridas iguales dan el mismo contenido de celdas.
     wb.properties.creator = "warscan"
     path.parent.mkdir(parents=True, exist_ok=True)
