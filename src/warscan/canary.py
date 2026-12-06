@@ -11,6 +11,7 @@ Nunca escribe el valor encontrado: solo archivo, tipo de detector y longitud.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -33,7 +34,7 @@ _PATTERNS: dict[str, re.Pattern[bytes]] = {
         rb"172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(?![\d.])"
     ),
 }
-_PDF_STREAM = re.compile(rb"stream\r?\n(.*?)\r?\nendstream", re.S)
+_PDF_STREAM = re.compile(rb"stream\r?\n(.*?)endstream", re.S)
 MAX_MEMBER_BYTES = 256 * 1024 * 1024
 
 
@@ -63,10 +64,26 @@ def _blobs(path: Path):
             pass
     if data[:5] == b"%PDF-":
         for m in _PDF_STREAM.finditer(data):
-            try:
-                yield zlib.decompress(m.group(1))
-            except zlib.error:
-                continue
+            yield from _pdf_stream(m.group(1))
+
+
+def _pdf_stream(raw: bytes):
+    """Decodifica un flujo PDF: Flate, ASCII85+Flate (ReportLab) o ASCII85 solo. Sin /Length: el
+    flujo termina en `endstream` (con o sin salto de línea antes), como lo escriben ReportLab y otros."""
+    body = raw.rstrip(b"\r\n")
+    if body.endswith(b"~>"):
+        try:
+            body = base64.a85decode(body.strip()[:-2], adobe=False, ignorechars=b" \t\r\n")
+        except ValueError:
+            return
+        yield body
+    try:
+        yield zlib.decompress(body)
+    except zlib.error:
+        try:
+            yield zlib.decompressobj().decompress(body)   # flujo truncado o con basura al final
+        except zlib.error:
+            return
 
 
 def _needles(values: set[str]) -> list[tuple[bytes, int]]:

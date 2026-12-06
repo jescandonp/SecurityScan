@@ -6,3 +6,5 @@
 *.zip binary
 *.xlsx binary
 *.pdf binary
+# Reglas comunitarias: bytes exactos del commit fijado (SHA256SUMS)
+rules/community/** -text

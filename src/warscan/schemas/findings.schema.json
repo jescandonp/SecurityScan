@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://warscan.local/schemas/findings-1.0.json",
+  "title": "warscan findings.json 1.0",
+  "type": "object",
+  "required": ["schema_version", "run_meta", "resumen", "findings", "cves", "stack", "config_secretos",
+               "verificacion_manual"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "run_meta": {
+      "type": "object",
+      "required": ["warscan", "proyecto", "generado", "entradas", "herramientas", "bases", "sast", "etapas"],
+      "properties": {
+        "warscan": {"type": "string"},
+        "proyecto": {"type": "string"},
+        "generado": {"type": "string"},
+        "entradas": {"type": "array", "items": {"type": "object", "required": ["ruta", "sha256"],
+          "properties": {"sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"}}}},
+        "herramientas": {"type": "object", "additionalProperties": {"type": "string"}},
+        "imagenes": {"type": "object", "additionalProperties": {"type": "string"}},
+        "bases": {"type": "object"},
+        "sast": {"type": "object", "required": ["motor", "reglas_comunitarias"]},
+        "etapas": {"type": "object", "additionalProperties": {"type": "object", "required": ["resultado"]}}
+      }
+    },
+    "resumen": {"type": "object", "required": ["hallazgos", "por_severidad", "cve_filas", "cve_distintos"]},
+    "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+    "cves": {"type": "array", "items": {"$ref": "#/$defs/cve"}},
+    "stack": {"type": "array", "items": {"type": "object", "required": ["war"]}},
+    "config_secretos": {"type": "array", "items": {"type": "object",
+      "required": ["war", "archivo", "clave", "tipo", "valor"]}},
+    "spotbugs_seguridad": {"type": "array"},
+    "verificacion_manual": {"type": "array", "items": {"type": "object",
+      "required": ["id", "referencia", "titulo", "pista"]}}
+  },
+  "$defs": {
+    "severity": {"enum": ["critica", "alta", "media", "baja", "informativa"]},
+    "finding": {
+      "type": "object",
+      "required": ["id", "fingerprint", "category", "severity_raw", "severity_adjusted", "title", "description",
+                   "components", "evidence", "recommendation", "sources", "needs_confirmation",
+                   "positive_control", "cves", "origen"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "fingerprint": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+        "category": {"enum": ["DEP", "CFG", "COD", "FRT", "ARQ", "LIC", "MNT", "SQL"]},
+        "severity_raw": {"$ref": "#/$defs/severity"},
+        "severity_adjusted": {"$ref": "#/$defs/severity"},
+        "components": {"type": "array", "items": {"type": "string"}},
+        "evidence": {"type": "array", "items": {"type": "object"}},
+        "sources": {"type": "array", "items": {"type": "string"}},
+        "cves": {"type": "array", "items": {"type": "string"}},
+        "needs_confirmation": {"type": "boolean"},
+        "positive_control": {"type": "boolean"},
+        "origen": {"enum": ["automatico", "manual"]},
+        "referencia": {"type": ["string", "null"]}
+      }
+    },
+    "cve": {
+      "type": "object",
+      "required": ["cve", "library", "version", "severity_scanner", "severity_adjusted", "wars", "source"],
+      "properties": {
+        "severity_scanner": {"enum": ["critica", "alta", "media", "baja", "informativa", "desconocida"]},
+        "severity_adjusted": {"$ref": "#/$defs/severity"},
+        "wars": {"type": "array", "items": {"type": "string"}},
+        "kev": {"type": "boolean"}
+      }
+    }
+  }
+}

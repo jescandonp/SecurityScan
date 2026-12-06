@@ -1,0 +1,38 @@
+rules:
+  - id: warscan-xml-parser-sin-endurecer
+    languages: [java]
+    severity: WARNING
+    message: >-
+      Parser XML sin desactivar DTD ni entidades externas (XXE). Activar
+      "http://apache.org/xml/features/disallow-doctype-decl" o XMLConstants.FEATURE_SECURE_PROCESSING
+      y desactivar entidades externas antes de parsear.
+    metadata: {category: security, warscan: COD-XML, cwe: "CWE-611"}
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $F = $FACTORY.newInstance(...);
+              ...
+          - pattern: $FACTORY.newInstance(...).$NEW(...)
+      - metavariable-regex:
+          metavariable: $FACTORY
+          regex: ^(javax\.xml\.parsers\.)?(DocumentBuilderFactory|SAXParserFactory)$|^(javax\.xml\.stream\.)?XMLInputFactory$|^(javax\.xml\.transform\.)?TransformerFactory$|^(javax\.xml\.validation\.)?SchemaFactory$
+      - pattern-not-inside: |
+          $F = $FACTORY.newInstance(...);
+          ...
+          $F.setFeature($FEAT, ...);
+          ...
+      - pattern-not-inside: |
+          $F = $FACTORY.newInstance(...);
+          ...
+          $F.setProperty($PROP, ...);
+          ...
+      - pattern-not-inside: |
+          $F = $FACTORY.newInstance(...);
+          ...
+          $F.setAttribute($ATTR, ...);
+          ...
+      - pattern-not-inside: |
+          $F = $FACTORY.newInstance(...);
+          ...
+          $F.setExpandEntityReferences(false);
+          ...

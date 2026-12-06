@@ -1,5 +1,41 @@
 # Cambios
 
+## 0.6.0 (Fase 5, 6-dic-2026)
+
+- `consolidate`: hallazgos de código por familia (COD-01…09 de la referencia) desde SpotBugs y
+  Semgrep, MNT-RUIDO, lista de verificación manual y `findings.json` canónico (esquema 1.0 con
+  RunMeta: herramientas, imágenes, bases, SAST, etapas y huellas de la entrega).
+- Hallazgos manuales del proyecto (`manual:` en `overrides/<PROYECTO>.yaml`).
+- `report`: informe Markdown, Excel con las 6 hojas, SARIF 2.1.0 validado contra el esquema OASIS,
+  HTML autocontenido y PDF tamaño carta (ReportLab), todos desde el mismo `findings.json` saneado.
+- `canary-check` ahora lee flujos PDF en ASCII85+Flate y sin salto de línea antes de `endstream`.
+- `warscan.sh` / `warscan.ps1` pasan el ID de cada imagen a RunMeta.
+
+## 0.5.0 (Fase 4, 6-dic-2026)
+
+- `config`: reglas CFG sobre application*/bootstrap* (WAR y JAR internos), fusionadas entre WAR,
+  con controles positivos; `config_secretos.json` con valores enmascarados.
+- `secrets`: keystores y llaves PEM empaquetados + Gitleaks 8.30.0 con `--redact` → `secretos.json`.
+- `sql`: análisis estático de los `.sql` de la entrega → `sql_resumen.json` y SQL-DELTA.
+- `license`: licencias del SBOM y de Trivy → `licencias.json` y LIC-COPYLEFT.
+- `frontend` (imagen sast): Retire.js con firmas locales, source maps, tokens en Web Storage,
+  CSP con unsafe-inline y cabeceras de seguridad del backend.
+- Inventario del front (`front_inventario.json`) y lock sintético que `deps` pasa por Trivy sin red
+  → hallazgos FRT-LIB-* (SheetJS 0.18.5 → 2 CVE).
+- Saneador: no enmascara números ni booleanos de JSON.
+
+## 0.4.0 (Fase 3, 6-dic-2026)
+
+- `bytecode`: SpotBugs 4.10.5 + Find Security Bugs 1.14.0 sobre las clases propias (XML y
+  SARIF en una corrida, classpath auxiliar desde archivo, errores de detector como advertencia)
+  → `spotbugs_seguridad.json` y `spotbugs_resumen.json`.
+- `decompile`: Vineflower 1.12.0 con mapeo de líneas → `/work/decomp`; `jdeps` → JAR no
+  referenciados (`raw/jdeps/no_referenciadas.json`), que activan la regla G-04.
+- `pmd` (nueva etapa en la imagen jvm): ruleset de la revisión (`rules/pmd/warscan-pmd.xml`).
+- `sast`: Semgrep CE solo con reglas locales: 7 reglas propias con pruebas (`tests/semgrep`) y
+  124 reglas comunitarias Java fijadas al commit del 10-nov-2026.
+- Saneador: no rompe JSON; `report` falla si un JSON publicado queda inválido.
+
 ## 0.3.0 (Fase 2, 6-dic-2026)
 
 - Etapa `deps` (imagen warscan-deps): SBOM CycloneDX con Syft, Trivy `rootfs` y Grype sobre el

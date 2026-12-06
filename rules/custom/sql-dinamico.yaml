@@ -1,0 +1,40 @@
+rules:
+  - id: warscan-sql-dinamico
+    languages: [java]
+    severity: WARNING
+    message: >-
+      Se ejecuta SQL construido en tiempo de ejecución. Si alguna parte viene del usuario es
+      inyección SQL; usar consultas parametrizadas y, si es una herramienta de SQL dinámico,
+      restringir quién la usa y con qué permisos de BD.
+    metadata: {category: security, warscan: COD-SQL, cwe: "CWE-89"}
+    patterns:
+      - pattern-either:
+          - pattern: (java.sql.Statement $S).$M($Q, ...)
+          - pattern: (java.sql.Connection $C).prepareStatement($Q, ...)
+          - pattern: (java.sql.Connection $C).prepareCall($Q, ...)
+          - pattern: (org.springframework.jdbc.core.JdbcTemplate $J).$M($Q, ...)
+          - pattern: (org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate $J).$M($Q, ...)
+          - pattern: (javax.persistence.EntityManager $E).$M($Q, ...)
+          - pattern: (jakarta.persistence.EntityManager $E).$M($Q, ...)
+      - metavariable-regex:
+          metavariable: $M
+          regex: ^(execute|executeQuery|executeUpdate|executeLargeUpdate|addBatch|prepareStatement|prepareCall|query|queryForObject|queryForList|queryForMap|queryForRowSet|update|batchUpdate|createQuery|createNativeQuery)$
+      - pattern-not: $O.$M("...", ...)
+      - pattern-not: $O.$M(<... "..." + "..." ...>, ...)
+  - id: warscan-sql-ddl
+    languages: [java]
+    severity: WARNING
+    message: >-
+      La aplicación ejecuta DDL (CREATE/ALTER/DROP/TRUNCATE). Revisar que el usuario de BD
+      de la aplicación no tenga privilegios de DDL en producción.
+    metadata: {category: security, warscan: COD-SQL, cwe: "CWE-250"}
+    patterns:
+      - pattern-either:
+          - pattern: $O.$M("$SQL", ...)
+          - pattern: $O.$M("$SQL" + $X, ...)
+      - metavariable-regex:
+          metavariable: $M
+          regex: ^(execute|executeUpdate|executeLargeUpdate|update|batchUpdate|createNativeQuery|addBatch)$
+      - metavariable-regex:
+          metavariable: $SQL
+          regex: (?i)^\s*(create|alter|drop|truncate|grant|revoke)\s

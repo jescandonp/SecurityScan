@@ -61,3 +61,50 @@ rules:
 - Una regla vencida se ignora y se avisa en el log y en `estado/consolidate.json`.
 - Nunca baja un CVE que está en KEV (sí puede subirlo).
 - Un archivo inválido detiene la consolidación con error de uso (código 2).
+
+# Variables de la Fase 3 (`.env`)
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `SPOTBUGS_HEAP_MB` | 3072 | Heap de SpotBugs por WAR (debe caber en `JVM_MEM_LIMIT`). |
+| `SAST_ENGINE` | semgrep | Único motor incluido en esta versión; otro valor es error de uso (código 2). |
+| `SAST_RULES_COMMUNITY` | on | `off` deja solo las reglas propias (p. ej. si algún día se usa fuera del equipo). |
+
+# Variables de la Fase 4 (`.env`)
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `GITLEAKS_MAX_MB` | 20 | Tamaño máximo por archivo que revisa Gitleaks en `secrets`. |
+
+La etapa `frontend` necesita las firmas de Retire.js en `warscan-db` (`/db/retire/jsrepository.json`,
+las trae `db.Dockerfile`). Sin ellas, y con un front en la entrega, la etapa falla (código 4, opcional).
+
+# Informes (Fase 5)
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `PDF_PAGE_SIZE` | letter | Tamaño del PDF: `letter` (carta) o `a4`. |
+
+Salidas en `/out`: `Reporte_Seguridad_<proyecto>_<versión>.{md,xlsx,html,pdf}`, `findings.json`
+(esquema `src/warscan/schemas/findings.schema.json`, versión 1.0) y `findings.sarif` (SARIF 2.1.0,
+validado contra el esquema OASIS). Todos salen del mismo `findings.json` saneado.
+
+## Hallazgos de la verificación manual
+
+Lo que la herramienta no detecta (lista «verificación manual» del informe) se carga en el mismo
+`overrides/<PROYECTO>.yaml`, con origen `manual`:
+
+```yaml
+manual:
+  - id: COD-02
+    severity: media             # critical|high|medium|low|info (o en español)
+    title: Consola SQL web en administración
+    description: El módulo de administración permite ejecutar SQL.
+    components: [sicobertura-admin]
+    recommendation: Retirar la consola del release.
+    author: jescandon
+    evidence: "Clase AdminSqlController, método ejecutar"   # texto libre, sin valores
+```
+
+Si el `id` coincide con una referencia de la lista (p. ej. COD-02), ese punto sale de la lista.
+Un hallazgo manual inválido detiene la consolidación con error de uso (código 2).

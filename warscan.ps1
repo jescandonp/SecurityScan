@@ -24,7 +24,7 @@ Get-Content .env | Where-Object { $_ -match '^\s*[^#].*=' } | ForEach-Object {
   Set-Item -Path "Env:$($k.Trim())" -Value $v.Trim()
 }
 if (-not $env:REGISTRY) { $env:REGISTRY = "local" }
-if (-not $env:WARSCAN_VERSION) { $env:WARSCAN_VERSION = "0.3.0" }
+if (-not $env:WARSCAN_VERSION) { $env:WARSCAN_VERSION = "0.6.0" }
 $Core = "$($env:REGISTRY)/warscan-core:$($env:WARSCAN_VERSION)"
 
 function Test-Compose {
@@ -46,6 +46,12 @@ function Invoke-Scan {
   $env:OUT_DIR = (New-Item -Force -ItemType Directory $Out).FullName
   $env:OUT_GID = "10001"   # Docker Desktop no aplica permisos POSIX a los bind mounts
   $env:PROJECT = $Project
+  $ids = foreach ($img in "core","deps","jvm","sast") {
+    $id = docker image inspect -f "{{.Id}}" "$($env:REGISTRY)/warscan-$img`:$($env:WARSCAN_VERSION)" 2>$null
+    "$img=$(if ($id) { $id } else { "ausente" })"
+  }
+  $dbid = docker image inspect -f "{{.Id}}" "$($env:REGISTRY)/warscan-db`:$($env:DB_TAG)" 2>$null
+  $env:WARSCAN_IMAGE_IDS = (($ids + "db=$(if ($dbid) { $dbid } else { "ausente" })") -join ";")
   Write-Host "warscan: entrada=$($env:INPUT_DIR) salida=$($env:OUT_DIR) proyecto=$Project bases=$($env:DB_TAG)"
   docker compose up --abort-on-container-failure --remove-orphans report
   $rc = $LASTEXITCODE
