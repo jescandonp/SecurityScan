@@ -7,7 +7,7 @@ prueba rechazados.
 |---|---|---|
 | AC-A1 (a escala): varios WAR, SQL y README en una orden | **OK** en entrega sintética | Zip contenedor con 3 WAR + SQL + README y fuente aparte → `tipo_entrega: mixta`, SHA-256 de cada entrada y WAR |
 | AC-A2 (a escala): `Stack_por_WAR` | **OK** en entrega sintética | Framework, Java por bytecode, servidor, context-root, perfiles, BD por perfil, componentes |
-| ARQ-01 automático | **OK** | Java 8 (major 52) → `ARQ-EOL-java-8`; Java 17/21 no lo generan con la fecha de referencia de las bases de prueba |
+| ARQ-01 automático | **Cambia por decisión** | Con Temurin (por defecto) Java 8 tiene soporte hasta 2032 y no genera hallazgo; ARQ-01 pasa a verificación manual. Con `java_eol_product: oracle-jdk` se genera `ARQ-EOL-java-8` (probado) |
 | zip-slip rechazado | **OK** | El WAR malicioso no se extrae, nada sale del destino, `ARQ-ARCHIVO-RECHAZADO`, código 3 |
 | Bomba de compresión rechazada | **OK** | Proporción medida con bytes reales; mismo tratamiento |
 | Determinismo | **OK** | Dos corridas → `stack.json` y hallazgos idénticos |
@@ -19,6 +19,5 @@ regresión de oro sobre SICobertura 1.9.23, que corre solo en el equipo del prop
 
 ## Pendiente de confirmar
 
-- S-19: producto de referencia para el fin de soporte de Java (por defecto `oracle-jdk`).
 - S-20: severidad de los ARQ automáticos.
 - Anexo A #5: prefijo de paquete real de SICobertura (hoy se infiere).

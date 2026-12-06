@@ -88,11 +88,10 @@ def test_mixed_delivery_container_zip(env):
     assert fr["front"]["source_maps"] == 1 and fr["front"]["primeng"] is True
 
     found = {f["id"]: f for f in _load(env["work"], "findings/prepare.json")}
-    # ARQ-01 automático: Java 8 sin soporte (oracle-jdk premier) solo en el WAR con major 52
-    assert found["ARQ-EOL-java-8"]["components"] == ["app-modulo-a-1.9.24"]
-    assert "2030-12-31" in found["ARQ-EOL-java-8"]["description"]
+    # Java por defecto contra Temurin (decisión del propietario): 8 y 17 con soporte vigente
+    assert not any(k.startswith("ARQ-EOL-java") for k in found)
     assert "ARQ-EOL-spring-boot-2.7" in found and "ARQ-EOL-angular-17" in found
-    assert "ARQ-EOL-java-17" not in found and "ARQ-EOL-tomcat-9.0" not in found
+    assert "ARQ-EOL-tomcat-9.0" not in found
     assert found["ARQ-SNAPSHOT"]["components"] == ["app-modulo-a-1.9.24"]
     # el valor de la URL de BD nunca aparece, solo el proveedor
     assert "servidor-bd" not in (env["work"] / "stack.json").read_text()
@@ -157,6 +156,13 @@ def test_config_overrides(env):
     rec = _load(env["work"], "stack.json")[0]
     assert rec["execution_target"] == "embedded"
     assert _load(env["work"], "manifest.json")["org_prefix"] == "otra.libreria"
+    # con oracle-jdk (soporte Premier) Java 8 sí queda sin soporte
+    eol_db(env["db"])
+    (env["overrides"] / "warscan.yaml").write_text("java_eol_product: oracle-jdk\n")
+    cli.main(["run-init", "prepare"])
+    found = {f["id"]: f for f in _load(env["work"], "findings/prepare.json")}
+    assert found["ARQ-EOL-java-8"]["components"] == ["x-1.0"]
+    assert "2030-12-31" in found["ARQ-EOL-java-8"]["description"]
     (env["overrides"] / "warscan.yaml").write_text("execution_target: marte\n")
     cli.main(["run-init", "prepare"])
     assert _status(env["work"])["detalles"]["uso"] is True

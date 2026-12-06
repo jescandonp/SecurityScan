@@ -12,9 +12,9 @@ org_prefix: co.gov.entidad.sistema
 execution_target: weblogic
 
 # Producto de endoflife.date para juzgar la versión de Java del bytecode propio.
-# Por defecto oracle-jdk (fin del soporte "Premier"): Java 8 aparece sin soporte (ARQ-01).
-# Con eclipse-temurin, Java 8 tiene soporte hasta 2030 y no genera hallazgo.
-java_eol_product: oracle-jdk
+# Por defecto eclipse-temurin (decisión del propietario, 6-dic-2026): Java 8 con soporte hasta
+# 2032, Java 17 hasta 2029. Con oracle-jdk (fin del soporte "Premier") Java 8 y 17 salen sin soporte.
+java_eol_product: eclipse-temurin
 
 # Paralelismo de desempaquetado (también por la variable PARALLELISM).
 parallelism: 2

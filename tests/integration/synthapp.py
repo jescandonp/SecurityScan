@@ -114,6 +114,8 @@ def eol_db(db: Path, tag: str = "2026-12-03") -> Path:
         "tomcat": [rel("9.0", "2027-03-31"), rel("10.1", None)],
         "angular": [rel("17", "2025-05-15"), rel("20", "2026-11-28")],
         "oracle-jdk": [rel("8", "2022-03-31", "2030-12-31"), rel("21", "2028-09-30")],
+        "eclipse-temurin": [rel("8", "2032-12-31"), rel("17", "2029-01-31"), rel("21", "2031-09-30"),
+                            rel("20", "2023-09-19")],
     }
     for product, releases in data.items():
         (db / "eol" / f"{product}.json").write_text(json.dumps({"result": {"releases": releases}}))

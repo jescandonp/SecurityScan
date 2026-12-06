@@ -18,7 +18,7 @@ PRODUCTS = {
     "tomcat": "tomcat",
     "angular": "angular",
 }
-DEFAULT_JAVA_PRODUCT = "oracle-jdk"
+DEFAULT_JAVA_PRODUCT = "eclipse-temurin"  # decidido por el propietario, 6-dic-2026
 LABELS = {"spring-boot": "Spring Boot", "spring-framework": "Spring Framework",
           "spring-security": "Spring Security", "tomcat": "Tomcat embebido",
           "angular": "Angular", "java": "Java"}
