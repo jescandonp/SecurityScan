@@ -115,6 +115,7 @@ def run() -> int:
             else:
                 retire_rows += parse_retire(json.loads(rep.read_text(encoding="utf-8") or "{}"), war)
         summary[war] = scan_bundle(wdir)
+    retire_rows.sort(key=lambda r: (r["war"], r["archivo"], r["componente"] or "", r["version"] or "", r["cve"]))
     if fronts and not jsrepo.is_file():
         problems.append("warscan-db sin firmas de Retire.js (/db/retire/jsrepository.json)")
     headers = backend_headers(work)

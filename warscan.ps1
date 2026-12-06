@@ -3,6 +3,7 @@
 #   .\warscan.ps1 scan <entrada> [-Out DIR] [-Project NOMBRE] [-Baseline findings.json]
 #   .\warscan.ps1 diff <base\findings.json> -Actual <actual\findings.json> [-Out DIR]
 #   .\warscan.ps1 doctor | db-info | clean
+#   .\warscan.ps1 load <carpeta del paquete>   (paquete hecho con WARSCAN_BUNDLE_ZIP=gz)
 #
 # Códigos de salida (spec v2 §5.5): 5 confidencialidad · 3 etapa obligatoria · 2 uso
 # · 1 umbral · 4 etapa opcional · 0 correcto.
@@ -27,7 +28,7 @@ Get-Content .env | Where-Object { $_ -match '^\s*[^#].*=' } | ForEach-Object {
   Set-Item -Path "Env:$($k.Trim())" -Value $v.Trim()
 }
 if (-not $env:REGISTRY) { $env:REGISTRY = "local" }
-if (-not $env:WARSCAN_VERSION) { $env:WARSCAN_VERSION = "0.7.0" }
+if (-not $env:WARSCAN_VERSION) { $env:WARSCAN_VERSION = "0.8.0" }
 $Core = "$($env:REGISTRY)/warscan-core:$($env:WARSCAN_VERSION)"
 
 function Test-Compose {
@@ -43,6 +44,7 @@ function Invoke-Scan {
   if (-not $InputPath) { Fail "uso: warscan.ps1 scan <entrada> [-Out DIR] [-Project NOMBRE]" }
   if (-not (Test-Path $InputPath)) { Fail "no existe la entrada: $InputPath" }
   Test-Compose
+  Test-Images
   $item = Get-Item (Resolve-Path $InputPath)
   $env:INPUT_DIR = if ($item.PSIsContainer) { $item.FullName } else { $item.DirectoryName }
   $env:INPUT_ONLY = if ($item.PSIsContainer) { "" } else { $item.Name }
@@ -102,6 +104,41 @@ function Invoke-Doctor {
   Write-Host "doctor: todo en verde"
 }
 
+function Test-Images {
+  # AC-T8: se niega a correr si una imagen no coincide con images.lock.
+  if (-not (Test-Path images.lock)) { Fail "falta images.lock: cargue un paquete (load)" }
+  $lock = @{}; Get-Content images.lock | ForEach-Object { $r, $i = $_ -split ' ', 2; if ($r) { $lock[$r] = $i } }
+  foreach ($img in "core", "deps", "jvm", "sast") {
+    $ref = "$($env:REGISTRY)/warscan-$img`:$($env:WARSCAN_VERSION)"
+    $have = docker image inspect -f "{{.Id}}" $ref 2>$null
+    if (-not $lock.ContainsKey($ref) -or $lock[$ref] -ne $have) { Fail "$ref no coincide con images.lock; ejecute doctor" }
+  }
+}
+
+function Invoke-Load {
+  if (-not $InputPath -or -not (Test-Path (Join-Path $InputPath "SHA256SUMS"))) { Fail "uso: warscan.ps1 load <carpeta con SHA256SUMS>" }
+  $dir = (Resolve-Path $InputPath).Path
+  foreach ($line in Get-Content (Join-Path $dir "SHA256SUMS")) {
+    $want, $name = $line -split '\s+', 2
+    $have = (Get-FileHash -Algorithm SHA256 (Join-Path $dir $name)).Hash.ToLower()
+    if ($have -ne $want) { Fail "SHA256SUMS no coincide en $name" }
+  }
+  foreach ($f in Get-ChildItem $dir -Filter "*.tar.gz" | Where-Object { $_.Name -notlike "*-compose.tar.gz" }) {
+    if ($f.Name -like "*.zst") { Fail "paquete .zst: genérelo con WARSCAN_BUNDLE_ZIP=gz" }
+    $tmp = Join-Path $env:TEMP ($f.BaseName)
+    $in = [IO.File]::OpenRead($f.FullName); $out = [IO.File]::Create($tmp)
+    $gz = New-Object IO.Compression.GZipStream($in, [IO.Compression.CompressionMode]::Decompress)
+    $gz.CopyTo($out); $gz.Dispose(); $out.Dispose(); $in.Dispose()
+    docker load -q -i $tmp; Remove-Item $tmp
+  }
+  foreach ($l in Get-Content images.lock) {
+    $ref, $id = $l -split ' ', 2
+    if ($ref -and (docker image inspect -f "{{.Id}}" $ref 2>$null) -ne $id) { Fail "$ref no coincide con images.lock" }
+    if ($ref) { Write-Host "  [OK] $ref" }
+  }
+  Write-Host "load: imágenes verificadas. Siguiente paso: .\warscan.ps1 doctor"
+}
+
 function Invoke-Diff {
   if (-not $InputPath -or -not $Actual) { Fail "uso: warscan.ps1 diff <base\findings.json> -Actual <actual\findings.json> [-Out DIR]" }
   $a = Get-Item (Resolve-Path $InputPath); $b = Get-Item (Resolve-Path $Actual)
@@ -115,11 +152,12 @@ function Invoke-Diff {
 switch ($Command) {
   "scan" { Invoke-Scan }
   "diff" { Invoke-Diff }
+  "load" { Invoke-Load }
   "doctor" { Invoke-Doctor }
   "db-info" { docker run --rm --network none "$($env:REGISTRY)/warscan-db:$($env:DB_TAG)"; exit $LASTEXITCODE }
   "clean" {
     $a = Read-Host "Esto borra los volúmenes work y db de warscan (material confidencial). ¿Continuar? [s/N]"
     if ($a -match '^(s|si|sí)$') { docker compose --profile gate down -v --remove-orphans } else { "cancelado" }
   }
-  default { Get-Content $PSCommandPath -TotalCount 8 | Select-Object -Skip 1; exit 2 }
+  default { Get-Content $PSCommandPath -TotalCount 9 | Select-Object -Skip 1; exit 2 }
 }

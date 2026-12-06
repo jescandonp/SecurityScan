@@ -6,6 +6,8 @@
 #   ./warscan.sh doctor        versiones, IDs de imagen vs images.lock, red y compose
 #   ./warscan.sh db-info       manifiesto de la imagen de bases en uso
 #   ./warscan.sh clean         borra los volúmenes work y db (pide confirmación)
+#   ./warscan.sh bundle [--out DIR]   paquete para un equipo sin internet (imágenes + bases + compose)
+#   ./warscan.sh load <DIR>           en el destino: verifica SHA256SUMS, carga y compara con images.lock
 #
 # Códigos de salida (spec v2 §5.5): 5 confidencialidad · 3 etapa obligatoria · 2 uso
 # · 1 umbral · 4 etapa opcional · 0 correcto.
@@ -16,7 +18,7 @@ cd "$HERE"
 # shellcheck disable=SC1091
 set -a; . ./.env; set +a
 REGISTRY=${REGISTRY:-local}
-WARSCAN_VERSION=${WARSCAN_VERSION:-0.7.0}
+WARSCAN_VERSION=${WARSCAN_VERSION:-0.8.0}
 CORE="$REGISTRY/warscan-core:$WARSCAN_VERSION"
 
 die() { echo "warscan: $*" >&2; exit 2; }
@@ -41,6 +43,7 @@ cmd_scan() {
   done
   [ -e "$input" ] || die "no existe la entrada: $input"
   compose_ok
+  images_ok
   INPUT_DIR=$(cd "$(dirname "$input")" && pwd)/$(basename "$input")
   INPUT_ONLY=""
   if [ ! -d "$INPUT_DIR" ]; then              # un archivo: se monta su carpeta y se analiza solo él
@@ -120,6 +123,69 @@ cmd_diff() {
     -v "$(cd "$out" && pwd):/out" "$CORE" diff-files /in/base.json /in/actual.json
 }
 
+images_ok() {
+  # AC-T8: se niega a correr si una imagen de esta versión no coincide con images.lock.
+  [ -f images.lock ] || die "falta images.lock: construya (scripts/build.sh) o cargue un paquete (load)"
+  for img in core deps jvm sast; do
+    ref="$REGISTRY/warscan-$img:$WARSCAN_VERSION"
+    want=$(awk -v r="$ref" '$1 == r {print $2}' images.lock)
+    have=$(docker image inspect -f '{{.Id}}' "$ref" 2>/dev/null || echo ausente)
+    [ -n "$want" ] || die "$ref no está en images.lock"
+    [ "$want" = "$have" ] || die "$ref no coincide con images.lock (esperado $want, encontrado $have); ejecute doctor"
+  done
+}
+
+# zstd si está y no se pidió gz (WARSCAN_BUNDLE_ZIP=gz para destinos Windows, que cargan .gz sin extras).
+use_zstd() { [ "${WARSCAN_BUNDLE_ZIP:-}" != "gz" ] && command -v zstd >/dev/null 2>&1; }
+zip_cmd() { if use_zstd; then echo "zstd -T0 -q -19"; else echo "gzip -6"; fi; }
+zip_ext() { if use_zstd; then echo "zst"; else echo "gz"; fi; }
+
+cmd_bundle() {
+  out="./bundle"; [ "${1:-}" = "--out" ] && out=$2
+  mkdir -p "$out"; out=$(cd "$out" && pwd)
+  images_ok
+  dbref="$REGISTRY/warscan-db:$DB_TAG"
+  docker image inspect "$dbref" >/dev/null 2>&1 || die "no existe $dbref"
+  ext=$(zip_ext); z=$(zip_cmd)
+  refs=""; for img in core deps jvm sast; do refs="$refs $REGISTRY/warscan-$img:$WARSCAN_VERSION"; done
+  echo "== imágenes de herramientas"
+  # shellcheck disable=SC2086
+  docker save $refs | $z > "$out/warscan-$WARSCAN_VERSION-images.tar.$ext"
+  echo "== bases ($DB_TAG)"
+  docker save "$dbref" | $z > "$out/warscan-db-$DB_TAG.tar.$ext"
+  echo "== compose, wrappers y candados"
+  tmp=$(mktemp -d)
+  mkdir -p "$tmp/warscan/overrides" "$tmp/warscan/docs"
+  cp compose.yaml warscan.sh warscan.ps1 .env.example versions.lock README.md CHANGELOG.md "$tmp/warscan/"
+  cp docs/CONFIG.md "$tmp/warscan/docs/"; cp -r ci "$tmp/warscan/" 2>/dev/null || true
+  cp overrides/*.example* "$tmp/warscan/overrides/" 2>/dev/null || true
+  for r in $refs "$dbref"; do echo "$r $(docker image inspect -f '{{.Id}}' "$r")"; done > "$tmp/warscan/images.lock"
+  sed -e "s/^WARSCAN_VERSION=.*/WARSCAN_VERSION=$WARSCAN_VERSION/" -e "s/^DB_TAG=.*/DB_TAG=$DB_TAG/" \
+    .env.example > "$tmp/warscan/.env.example"
+  tar -C "$tmp" -czf "$out/warscan-$WARSCAN_VERSION-compose.tar.gz" warscan
+  rm -rf "$tmp"
+  (cd "$out" && sha256sum "warscan-$WARSCAN_VERSION-images.tar.$ext" "warscan-db-$DB_TAG.tar.$ext" \
+     "warscan-$WARSCAN_VERSION-compose.tar.gz" > SHA256SUMS)
+  echo "== paquete listo en $out"; cat "$out/SHA256SUMS"
+}
+
+cmd_load() {
+  [ $# -ge 1 ] && [ -f "$1/SHA256SUMS" ] || die "uso: warscan.sh load <carpeta del paquete con SHA256SUMS>"
+  dir=$(cd "$1" && pwd)
+  (cd "$dir" && sha256sum -c --quiet SHA256SUMS) || die "SHA256SUMS no coincide: paquete alterado o incompleto"
+  for f in "$dir"/warscan-*-images.tar.* "$dir"/warscan-db-*.tar.*; do
+    case "$f" in *.zst) zstd -dcq "$f" ;; *.gz) gzip -dc "$f" ;; esac | docker load -q
+  done
+  lock=$(tar -xzf "$dir"/warscan-*-compose.tar.gz -O warscan/images.lock)
+  bad=0
+  echo "$lock" | while read -r ref id; do
+    have=$(docker image inspect -f '{{.Id}}' "$ref" 2>/dev/null || echo ausente)
+    if [ "$have" = "$id" ]; then echo "  [OK] $ref"; else echo "  [XX] $ref: $have"; exit 1; fi
+  done || bad=1
+  [ "$bad" = 0 ] || die "las imágenes cargadas no coinciden con images.lock del paquete"
+  echo "load: imágenes verificadas. Siguiente paso: ./warscan.sh doctor"
+}
+
 cmd_clean() {
   printf "Esto borra los volúmenes work y db de warscan (material confidencial). ¿Continuar? [s/N] "
   read -r ans
@@ -130,8 +196,10 @@ sub=${1:-}; [ $# -gt 0 ] && shift
 case "$sub" in
   scan) cmd_scan "$@" ;;
   diff) cmd_diff "$@" ;;
+  bundle) cmd_bundle "$@" ;;
+  load) cmd_load "$@" ;;
   doctor) cmd_doctor ;;
   db-info) cmd_dbinfo ;;
   clean) cmd_clean ;;
-  *) sed -n '2,12p' "$0"; exit 2 ;;
+  *) sed -n '2,14p' "$0"; exit 2 ;;
 esac

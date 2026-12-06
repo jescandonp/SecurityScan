@@ -1,6 +1,6 @@
 [project]
 name = "warscan"
-version = "0.7.0"
+version = "0.8.0"
 description = "Escáner estático de seguridad para entregas WAR y código fuente (uso interno)"
 readme = "README.md"
 requires-python = ">=3.12"
