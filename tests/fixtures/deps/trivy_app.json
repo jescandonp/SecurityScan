@@ -1,0 +1,270 @@
+{
+ "SchemaVersion": 2,
+ "ArtifactName": "app",
+ "ArtifactType": "filesystem",
+ "Results": [
+  {
+   "Target": "Java",
+   "Class": "lang-pkgs",
+   "Type": "jar",
+   "Vulnerabilities": [
+    {
+     "VulnerabilityID": "CVE-2026-54512",
+     "PkgName": "com.fasterxml.jackson.core:jackson-databind",
+     "PkgPath": "WEB-INF/lib/jackson-databind-2.13.5.jar",
+     "PkgIdentifier": {
+      "PURL": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.5",
+      "UID": "6bed33e8396f1b86"
+     },
+     "InstalledVersion": "2.13.5",
+     "FixedVersion": "2.18.8, 3.1.4, 2.21.4",
+     "Severity": "HIGH",
+     "Title": "jackson-databind: jackson-databind: Arbitrary code execution via PolymorphicTypeValidator bypass",
+     "Status": "fixed"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-19032",
+     "PkgName": "com.fasterxml.jackson.core:jackson-databind",
+     "PkgPath": "WEB-INF/lib/jackson-databind-2.13.5.jar",
+     "PkgIdentifier": {
+      "PURL": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.5",
+      "UID": "6bed33e8396f1b86"
+     },
+     "InstalledVersion": "2.13.5",
+     "FixedVersion": "2.18.10, 2.21.6, 2.22.2",
+     "Severity": "MEDIUM",
+     "Title": "com.fasterxml.jackson.core/jackson-databind: tools.jackson.core/jackson-databind: Jackson-databind: Uncontrolled URI scheme resolution in Path deserialization",
+     "Status": "fixed"
+    },
+    {
+     "VulnerabilityID": "CVE-2023-22102",
+     "PkgName": "com.mysql:mysql-connector-j",
+     "PkgPath": "WEB-INF/lib/mysql-connector-j-8.0.33.jar",
+     "PkgIdentifier": {
+      "PURL": "pkg:maven/com.mysql/mysql-connector-j@8.0.33",
+      "UID": "a61e182dd0f61b7f"
+     },
+     "InstalledVersion": "8.0.33",
+     "FixedVersion": "8.2.0",
+     "Severity": "HIGH",
+     "Title": "mysql-connector-java: Connector/J unspecified vulnerability (CPU October 2023)",
+     "Status": "fixed"
+    },
+    {
+     "VulnerabilityID": "CVE-2025-24813",
+     "PkgName": "org.apache.tomcat.embed:tomcat-embed-core",
+     "PkgPath": "WEB-INF/lib-provided/tomcat-embed-core-9.0.83.jar",
+     "PkgIdentifier": {
+      "PURL": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
+      "UID": "64a6cc0b306cf666"
+     },
+     "InstalledVersion": "9.0.83",
+     "FixedVersion": "11.0.3, 10.1.35, 9.0.99",
+     "Severity": "CRITICAL",
+     "Title": "tomcat: Potential RCE and/or information disclosure and/or information corruption with partial PUT",
+     "Status": "fixed"
+    },
+    {
+     "VulnerabilityID": "CVE-2024-34750",
+     "PkgName": "org.apache.tomcat.embed:tomcat-embed-core",
+     "PkgPath": "WEB-INF/lib-provided/tomcat-embed-core-9.0.83.jar",
+     "PkgIdentifier": {
+      "PURL": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
+      "UID": "64a6cc0b306cf666"
+     },
+     "InstalledVersion": "9.0.83",
+     "FixedVersion": "11.0.0-M21, 10.1.25, 9.0.90",
+     "Severity": "HIGH",
+     "Title": "tomcat: Improper Handling of Exceptional Conditions",
+     "Status": "fixed"
+    },
+    {
+     "VulnerabilityID": "CVE-2024-24549",
+     "PkgName": "org.apache.tomcat.embed:tomcat-embed-core",
+     "PkgPath": "WEB-INF/lib-provided/tomcat-embed-core-9.0.83.jar",
+     "PkgIdentifier": {
+      "PURL": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
+      "UID": "64a6cc0b306cf666"
+     },
+     "InstalledVersion": "9.0.83",
+     "FixedVersion": "8.5.99, 9.0.86, 10.1.19, 11.0.0-M17",
+     "Severity": "MEDIUM",
+     "Title": "Tomcat: HTTP/2 header handling DoS",
+     "Status": "fixed"
+    },
+    {
+     "VulnerabilityID": "CVE-2025-31651",
+     "PkgName": "org.apache.tomcat.embed:tomcat-embed-core",
+     "PkgPath": "WEB-INF/lib-provided/tomcat-embed-core-9.0.83.jar",
+     "PkgIdentifier": {
+      "PURL": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
+      "UID": "64a6cc0b306cf666"
+     },
+     "InstalledVersion": "9.0.83",
+     "FixedVersion": "9.0.104, 10.1.40, 11.0.6",
+     "Severity": "LOW",
+     "Title": "tomcat: Apache Tomcat: Bypass of rules in Rewrite Valve",
+     "Status": "fixed"
+    },
+    {
+     "VulnerabilityID": "CVE-2025-22235",
+     "PkgName": "org.springframework.boot:spring-boot",
+     "PkgPath": "WEB-INF/lib/spring-boot-2.7.18.jar",
+     "PkgIdentifier": {
+      "PURL": "pkg:maven/org.springframework.boot/spring-boot@2.7.18",
+      "UID": "c74ea234399b1cb1"
+     },
+     "InstalledVersion": "2.7.18",
+     "FixedVersion": "3.3.11, 3.4.5",
+     "Severity": "HIGH",
+     "Title": "org.springframework.boot/spring-boot: Spring Boot EndpointRequest.to() creates wrong matcher if actuator endpoint is not exposed",
+     "Status": "fixed"
+    },
+    {
+     "VulnerabilityID": "CVE-2024-22257",
+     "PkgName": "org.springframework.security:spring-security-core",
+     "PkgPath": "WEB-INF/lib/spring-security-core-5.7.11.jar",
+     "PkgIdentifier": {
+      "PURL": "pkg:maven/org.springframework.security/spring-security-core@5.7.11",
+      "UID": "fead036837e09ec1"
+     },
+     "InstalledVersion": "5.7.11",
+     "FixedVersion": "5.7.12, 5.8.11, 6.1.8, 6.2.3",
+     "Severity": "HIGH",
+     "Title": "spring-security: Broken Access Control With Direct Use of AuthenticatedVoter",
+     "Status": "fixed"
+    },
+    {
+     "VulnerabilityID": "CVE-2024-38827",
+     "PkgName": "org.springframework.security:spring-security-core",
+     "PkgPath": "WEB-INF/lib/spring-security-core-5.7.11.jar",
+     "PkgIdentifier": {
+      "PURL": "pkg:maven/org.springframework.security/spring-security-core@5.7.11",
+      "UID": "fead036837e09ec1"
+     },
+     "InstalledVersion": "5.7.11",
+     "FixedVersion": "5.7.14, 5.8.16, 6.0.14, 6.1.12, 6.2.8, 6.3.5",
+     "Severity": "MEDIUM",
+     "Title": "spring-security: authorization bypass for case sensitive comparisons",
+     "Status": "fixed"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-22746",
+     "PkgName": "org.springframework.security:spring-security-core",
+     "PkgPath": "WEB-INF/lib/spring-security-core-5.7.11.jar",
+     "PkgIdentifier": {
+      "PURL": "pkg:maven/org.springframework.security/spring-security-core@5.7.11",
+      "UID": "fead036837e09ec1"
+     },
+     "InstalledVersion": "5.7.11",
+     "FixedVersion": "6.5.10, 7.0.5",
+     "Severity": "LOW",
+     "Title": "Spring Security: Spring Security: Timing attack defense bypass allows information disclosure",
+     "Status": "fixed"
+    },
+    {
+     "VulnerabilityID": "CVE-2025-41249",
+     "PkgName": "org.springframework:spring-core",
+     "PkgPath": "WEB-INF/lib/spring-core-5.3.31.jar",
+     "PkgIdentifier": {
+      "PURL": "pkg:maven/org.springframework/spring-core@5.3.31",
+      "UID": "80ca442233dadb55"
+     },
+     "InstalledVersion": "5.3.31",
+     "FixedVersion": "6.2.11",
+     "Severity": "HIGH",
+     "Title": "org.springframework/spring-core: Spring Framework Annotation Detection Vulnerability",
+     "Status": "fixed"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-41848",
+     "PkgName": "org.springframework:spring-core",
+     "PkgPath": "WEB-INF/lib/spring-core-5.3.31.jar",
+     "PkgIdentifier": {
+      "PURL": "pkg:maven/org.springframework/spring-core@5.3.31",
+      "UID": "80ca442233dadb55"
+     },
+     "InstalledVersion": "5.3.31",
+     "FixedVersion": "7.0.8, 6.2.19",
+     "Severity": "LOW",
+     "Title": "spring-framework: Spring Framework: Regular Expression Denial of Service in AntPathMatcher",
+     "Status": "fixed"
+    }
+   ],
+   "Packages": [
+    {
+     "Name": "com.fasterxml.jackson.core:jackson-databind",
+     "Version": "2.13.5",
+     "FilePath": "WEB-INF/lib/jackson-databind-2.13.5.jar",
+     "Identifier": {
+      "PURL": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.5",
+      "UID": "6bed33e8396f1b86"
+     }
+    },
+    {
+     "Name": "com.mysql:mysql-connector-j",
+     "Version": "8.0.33",
+     "FilePath": "WEB-INF/lib/mysql-connector-j-8.0.33.jar",
+     "Identifier": {
+      "PURL": "pkg:maven/com.mysql/mysql-connector-j@8.0.33",
+      "UID": "a61e182dd0f61b7f"
+     }
+    },
+    {
+     "Name": "com.oracle.database.jdbc:ojdbc8",
+     "Version": "21.5.0.0",
+     "FilePath": "WEB-INF/lib/ojdbc8-21.5.0.0.jar",
+     "Identifier": {
+      "PURL": "pkg:maven/com.oracle.database.jdbc/ojdbc8@21.5.0.0",
+      "UID": "953ac5bba95115e4"
+     }
+    },
+    {
+     "Name": "org.apache.tomcat.embed:tomcat-embed-core",
+     "Version": "9.0.83",
+     "FilePath": "WEB-INF/lib-provided/tomcat-embed-core-9.0.83.jar",
+     "Identifier": {
+      "PURL": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
+      "UID": "64a6cc0b306cf666"
+     }
+    },
+    {
+     "Name": "org.ejemplo:ejemplo-comun",
+     "Version": "1.4.0-SNAPSHOT",
+     "FilePath": "WEB-INF/lib/ejemplo-comun-1.4.0-SNAPSHOT.jar",
+     "Identifier": {
+      "PURL": "pkg:maven/org.ejemplo/ejemplo-comun@1.4.0-SNAPSHOT",
+      "UID": "a627ded4fcb43703"
+     }
+    },
+    {
+     "Name": "org.springframework.boot:spring-boot",
+     "Version": "2.7.18",
+     "FilePath": "WEB-INF/lib/spring-boot-2.7.18.jar",
+     "Identifier": {
+      "PURL": "pkg:maven/org.springframework.boot/spring-boot@2.7.18",
+      "UID": "c74ea234399b1cb1"
+     }
+    },
+    {
+     "Name": "org.springframework.security:spring-security-core",
+     "Version": "5.7.11",
+     "FilePath": "WEB-INF/lib/spring-security-core-5.7.11.jar",
+     "Identifier": {
+      "PURL": "pkg:maven/org.springframework.security/spring-security-core@5.7.11",
+      "UID": "fead036837e09ec1"
+     }
+    },
+    {
+     "Name": "org.springframework:spring-core",
+     "Version": "5.3.31",
+     "FilePath": "WEB-INF/lib/spring-core-5.3.31.jar",
+     "Identifier": {
+      "PURL": "pkg:maven/org.springframework/spring-core@5.3.31",
+      "UID": "80ca442233dadb55"
+     }
+    }
+   ]
+  }
+ ]
+}

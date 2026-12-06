@@ -24,7 +24,7 @@ Get-Content .env | Where-Object { $_ -match '^\s*[^#].*=' } | ForEach-Object {
   Set-Item -Path "Env:$($k.Trim())" -Value $v.Trim()
 }
 if (-not $env:REGISTRY) { $env:REGISTRY = "local" }
-if (-not $env:WARSCAN_VERSION) { $env:WARSCAN_VERSION = "0.2.0" }
+if (-not $env:WARSCAN_VERSION) { $env:WARSCAN_VERSION = "0.3.0" }
 $Core = "$($env:REGISTRY)/warscan-core:$($env:WARSCAN_VERSION)"
 
 function Test-Compose {

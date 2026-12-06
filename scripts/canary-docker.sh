@@ -23,7 +23,19 @@ P
 
 echo "== 1) corrida limpia"
 rc=0; ./warscan.sh scan "$tmp/entrega" --out "$tmp/out1" --project canario >/dev/null 2>&1 || rc=$?
-[ "$rc" -eq 0 ] || { echo "FALLO: corrida limpia devolvió $rc"; exit 1; }
+if [ "$rc" -eq 3 ]; then
+  # Con una warscan-db incompleta (p. ej. "vacia" o sin Grype) la etapa deps falla por bases
+  # faltantes; eso no afecta a esta prueba. Cualquier otra etapa fallida sí es un error.
+  "$PY" - "$tmp/out1/estado" <<'P' || { echo "FALLO: corrida limpia devolvió 3"; exit 1; }
+import json, sys
+from pathlib import Path
+bad = [f.stem for f in Path(sys.argv[1]).glob("*.json")
+       if json.loads(f.read_text())["resultado"] == "fallo"
+       and not (f.stem == "deps" and json.loads(f.read_text())["detalles"].get("bases_faltantes"))]
+sys.exit(1 if bad else 0)
+P
+  echo "   (deps falló solo por bases faltantes en warscan-db: se acepta en esta prueba)"
+elif [ "$rc" -ne 0 ]; then echo "FALLO: corrida limpia devolvió $rc"; exit 1; fi
 if grep -rqF -f <("$PY" -c "import json,sys;print('\n'.join(json.load(open('$CANARIES')).values()))") "$tmp/out1" 2>/dev/null; then
   echo "FALLO: canario en la salida limpia"; exit 1; fi
 echo "   ok (gate 0, sin canarios)"
@@ -48,7 +60,7 @@ docker compose run --rm --no-deps -T report canary-check >/dev/null 2>&1
 rc=0; docker compose --profile gate run --rm -T gate || rc=$?
 docker compose rm -f -s >/dev/null 2>&1 || true
 docker run --rm --network none --group-add "$OUT_GID" -v "$tmp/out2:/out:ro" --entrypoint python \
-  "${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.2.0}" -c '
+  "${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.3.0}" -c '
 import json; s=json.load(open("/out/estado/canary-check.json")); print(json.dumps(s["detalles"], indent=1))'
 for f in fuga-texto.txt fuga-utf16.bin fuga.xlsx fuga-jwt.txt fuga-pem.txt; do
   [ ! -e "$tmp/out2/$f" ] || { echo "FALLO: $f no fue borrado"; exit 1; }

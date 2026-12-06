@@ -1,0 +1,173 @@
+{
+ "matches": [
+  {
+   "vulnerability": {
+    "id": "CVE-2026-54512",
+    "severity": "High",
+    "fix": {
+     "versions": [
+      "2.18.8"
+     ],
+     "state": "fixed"
+    },
+    "epss": [
+     {
+      "cve": "CVE-2026-54512",
+      "epss": 0.0012,
+      "percentile": 0.31
+     }
+    ]
+   },
+   "relatedVulnerabilities": [],
+   "artifact": {
+    "name": "jackson-databind",
+    "version": "2.13.5",
+    "type": "java-archive",
+    "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.5",
+    "locations": [
+     {
+      "path": "/WEB-INF/lib/jackson-databind-2.13.5.jar"
+     }
+    ],
+    "metadata": {
+     "pomGroupID": "com.fasterxml.jackson.core",
+     "pomArtifactID": "jackson-databind"
+    }
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-xxxx-yyyy-zzzz",
+    "severity": "Critical",
+    "fix": {
+     "versions": [
+      "9.0.96"
+     ],
+     "state": "fixed"
+    }
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2024-52316",
+     "severity": "Critical",
+     "description": "Autenticación omitida con Jakarta Authentication"
+    }
+   ],
+   "artifact": {
+    "name": "tomcat-embed-core",
+    "version": "9.0.83",
+    "type": "java-archive",
+    "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
+    "locations": [
+     {
+      "path": "/WEB-INF/lib-provided/tomcat-embed-core-9.0.83.jar"
+     }
+    ],
+    "metadata": {
+     "pomGroupID": "org.apache.tomcat.embed",
+     "pomArtifactID": "tomcat-embed-core"
+    }
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "CVE-2020-0001",
+    "severity": "Negligible",
+    "fix": {
+     "versions": [],
+     "state": "not-fixed"
+    }
+   },
+   "relatedVulnerabilities": [],
+   "artifact": {
+    "name": "ojdbc8",
+    "version": "21.5.0.0",
+    "type": "java-archive",
+    "purl": "pkg:maven/com.oracle.database.jdbc/ojdbc8@21.5.0.0",
+    "locations": [
+     {
+      "path": "/WEB-INF/lib/ojdbc8-21.5.0.0.jar"
+     }
+    ],
+    "metadata": {
+     "pomGroupID": "com.oracle.database.jdbc",
+     "pomArtifactID": "ojdbc8"
+    }
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "CVE-2025-24813",
+    "severity": "Critical",
+    "fix": {
+     "versions": [
+      "9.0.99"
+     ],
+     "state": "fixed"
+    },
+    "knownExploited": [
+     {
+      "cve": "CVE-2025-24813",
+      "knownRansomwareCampaignUse": "Known"
+     }
+    ],
+    "epss": [
+     {
+      "cve": "CVE-2025-24813",
+      "epss": 0.94,
+      "percentile": 0.999
+     }
+    ]
+   },
+   "relatedVulnerabilities": [],
+   "artifact": {
+    "name": "tomcat-embed-core",
+    "version": "9.0.83",
+    "type": "java-archive",
+    "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
+    "locations": [
+     {
+      "path": "/WEB-INF/lib-provided/tomcat-embed-core-9.0.83.jar"
+     }
+    ],
+    "metadata": {
+     "pomGroupID": "org.apache.tomcat.embed",
+     "pomArtifactID": "tomcat-embed-core"
+    }
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "CVE-2026-99999",
+    "severity": "Unknown",
+    "fix": {
+     "versions": [],
+     "state": "unknown"
+    }
+   },
+   "relatedVulnerabilities": [],
+   "artifact": {
+    "name": "ejemplo-comun",
+    "version": "1.4.0-SNAPSHOT",
+    "type": "java-archive",
+    "purl": "pkg:maven/org.ejemplo/ejemplo-comun@1.4.0-SNAPSHOT",
+    "locations": [
+     {
+      "path": "/WEB-INF/lib/ejemplo-comun-1.4.0-SNAPSHOT.jar"
+     }
+    ],
+    "metadata": {
+     "pomGroupID": "org.ejemplo",
+     "pomArtifactID": "ejemplo-comun"
+    }
+   }
+  }
+ ],
+ "source": {
+  "type": "sbom"
+ },
+ "descriptor": {
+  "name": "grype",
+  "version": "0.122.1"
+ }
+}

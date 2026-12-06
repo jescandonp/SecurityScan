@@ -58,6 +58,35 @@ def _prepare() -> int:
         return 0
 
 
+def _guarded(stage: str, module: str) -> int:
+    """Ejecuta <module>.run() registrando cualquier excepción como FALLO de la etapa."""
+    import importlib
+
+    logfilter.setup(stage)
+    t0 = time.time()
+    try:
+        return importlib.import_module(f"warscan.{module}").run()
+    except Exception as exc:  # noqa: BLE001 - fallo propio: se registra y gate decide
+        logging.getLogger(f"warscan.{stage}").exception("%s falló", stage)
+        status.write(stage, status.FALLO, started=t0, details={"error": type(exc).__name__})
+        return 0
+
+
+def _publish_tree(src, dst, registry) -> int:
+    """Copia saneada de un árbol de JSON/logs de /work a /out."""
+    n = 0
+    if not src.is_dir():
+        return 0
+    for f in sorted(src.rglob("*")):
+        if f.is_file() and f.suffix in (".json", ".log"):
+            target = dst / f.relative_to(src)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(sanitize_text(f.read_text(encoding="utf-8", errors="replace"), registry),
+                              encoding="utf-8")
+            n += 1
+    return n
+
+
 def _report() -> int:
     """Provisional: publica estados, logs, stack y hallazgos saneados en /out. Reportes completos en la Fase 5."""
     t0 = time.time()
@@ -75,7 +104,7 @@ def _report() -> int:
             lines.append(sanitize_text(ln, registry))
     (out / "run.log").write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
     publicados = 0
-    for name in ("manifest.json", "stack.json", "eol.json"):
+    for name in ("manifest.json", "stack.json", "eol.json", "cve_detalle.json", "cve_resumen.json"):
         src = paths.work() / name
         if src.is_file():
             (out / name).write_text(sanitize_text(src.read_text(encoding="utf-8"), registry),
@@ -88,6 +117,8 @@ def _report() -> int:
             (out / "hallazgos" / f.name).write_text(
                 sanitize_text(f.read_text(encoding="utf-8"), registry), encoding="utf-8")
             publicados += 1
+    publicados += _publish_tree(paths.work() / "sbom", out / "sbom", registry)
+    publicados += _publish_tree(paths.work() / "raw", out / "raw", registry)
     rows = ["| Etapa | Resultado | Duración (s) |", "|---|---|---|"]
     for name in PIPELINE_STAGES:
         st = states.get(name)
@@ -96,8 +127,10 @@ def _report() -> int:
     resumen = (
         f"# warscan {__version__}: resumen de etapas\n\n"
         "Material CONFIDENCIAL. Versión en construcción: `prepare` (ingesta, desempaquetado, "
-        "stack y fin de soporte) está implementada; las demás etapas de análisis están "
-        "pendientes.\n\n"
+        "stack y fin de soporte), `deps` (SBOM, Trivy, Grype) y `consolidate` (CVE por "
+        "librería con ajuste de severidad) están implementadas; las demás etapas de análisis "
+        "están pendientes.\n\n"
+        + _cve_summary_md(paths.work() / "cve_resumen.json")
         + "\n".join(rows) + "\n"
     )
     (out / "resumen.md").write_text(resumen, encoding="utf-8")
@@ -106,6 +139,21 @@ def _report() -> int:
     shutil.copyfile(paths.status_dir() / "report.json", out / "estado" / "report.json")
     log.info("resumen escrito en /out (%d etapas)", len(states))
     return 0
+
+
+def _cve_summary_md(f) -> str:
+    if not f.is_file():
+        return ""
+    s = json.loads(f.read_text(encoding="utf-8"))
+    fu = s.get("fuentes", {})
+    adj = ", ".join(f"{k} {v}" for k, v in s.get("por_severidad_ajustada", {}).items())
+    raw = ", ".join(f"{k} {v}" for k, v in s.get("por_severidad_escaner", {}).items())
+    return (f"## Dependencias\n\n- Filas CVE×librería: {s.get('filas_cve_libreria', 0)}; "
+            f"CVE distintos: {s.get('cve_distintos', 0)}; hallazgos DEP: {s.get('hallazgos_dep', 0)}.\n"
+            f"- Fuentes: Trivy {fu.get('trivy', 0)} (en ambas {fu.get('ambas', 0)}), "
+            f"solo Grype {fu.get('solo_grype', 0)}.\n"
+            f"- Severidad del escáner: {raw or 'sin filas'}.\n"
+            f"- Severidad ajustada: {adj or 'sin filas'}.\n\n")
 
 
 def _canary_check() -> int:
@@ -190,6 +238,8 @@ def _check_compose() -> int:
 COMMANDS = {
     "run-init": _run_init,
     "prepare": _prepare,
+    "deps": lambda: _guarded("deps", "deps"),
+    "consolidate": lambda: _guarded("consolidate", "consolidate"),
     "report": _report,
     "canary-check": _canary_check,
     "gate": _gate,
