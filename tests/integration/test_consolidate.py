@@ -94,3 +94,11 @@ def test_no_raw_outputs_is_empty_ok(env):
     cli.main(["run-init", "consolidate"])
     st = _state(env, "consolidate")
     assert st["resultado"] == "ok" and st["detalles"]["resumen"]["filas_cve_libreria"] == 0
+
+
+def test_report_fails_if_sanitizing_breaks_json(env, monkeypatch):
+    from warscan import cli as c
+    monkeypatch.setattr(c, "sanitize_text", lambda t, r=None: t.replace("{", "<", 1))
+    c.main(["run-init", "consolidate", "report"])
+    st = json.loads((env["work"] / "status" / "report.json").read_text())
+    assert st["resultado"] == "fallo" and st["detalles"]["json_invalidos"]

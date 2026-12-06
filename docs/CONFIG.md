@@ -61,3 +61,11 @@ rules:
 - Una regla vencida se ignora y se avisa en el log y en `estado/consolidate.json`.
 - Nunca baja un CVE que está en KEV (sí puede subirlo).
 - Un archivo inválido detiene la consolidación con error de uso (código 2).
+
+# Variables de la Fase 3 (`.env`)
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `SPOTBUGS_HEAP_MB` | 3072 | Heap de SpotBugs por WAR (debe caber en `JVM_MEM_LIMIT`). |
+| `SAST_ENGINE` | semgrep | Único motor incluido en esta versión; otro valor es error de uso (código 2). |
+| `SAST_RULES_COMMUNITY` | on | `off` deja solo las reglas propias (p. ej. si algún día se usa fuera del equipo). |

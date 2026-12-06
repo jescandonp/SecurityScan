@@ -1,0 +1,37 @@
+{
+  "formatVersion": 0,
+  "pmdVersion": "7.30.0",
+  "timestamp": "2026-12-06T13:54:47.919Z",
+  "files": [
+    {
+      "filename": "decomp/co/ejemplo/app/Vulnerable.java",
+      "violations": [
+        {
+          "beginline": 17,
+          "begincolumn": 17,
+          "endline": 17,
+          "endcolumn": 21,
+          "description": "Ensure that resources like this Statement object are closed after use",
+          "rule": "CloseResource",
+          "ruleset": "Error Prone",
+          "priority": 3,
+          "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_java_errorprone.html#closeresource"
+        },
+        {
+          "beginline": 52,
+          "begincolumn": 10,
+          "endline": 52,
+          "endcolumn": 22,
+          "description": "Return an empty collection rather than null.",
+          "rule": "ReturnEmptyCollectionRatherThanNull",
+          "ruleset": "Error Prone",
+          "priority": 1,
+          "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_java_errorprone.html#returnemptycollectionratherthannull"
+        }
+      ]
+    }
+  ],
+  "suppressedViolations": [],
+  "processingErrors": [],
+  "configurationErrors": []
+}

@@ -19,7 +19,7 @@ from .masking import SecretRegistry, sanitize_text
 
 # Etapas del pipeline en el orden de la spec. Las que aún no existen dejan estado `pendiente`.
 PIPELINE_STAGES = (
-    "prepare", "deps", "bytecode", "decompile", "sast", "frontend", "config", "secrets",
+    "prepare", "deps", "bytecode", "decompile", "pmd", "sast", "frontend", "config", "secrets",
     "sql", "license", "consolidate", "report", "canary-check",
 )
 
@@ -58,31 +58,58 @@ def _prepare() -> int:
         return 0
 
 
-def _guarded(stage: str, module: str) -> int:
-    """Ejecuta <module>.run() registrando cualquier excepción como FALLO de la etapa."""
+def _guarded(stage: str, module: str, func: str = "run") -> int:
+    """Ejecuta <module>.<func>() registrando cualquier excepción como FALLO de la etapa."""
     import importlib
 
     logfilter.setup(stage)
     t0 = time.time()
     try:
-        return importlib.import_module(f"warscan.{module}").run()
+        return getattr(importlib.import_module(f"warscan.{module}"), func)()
     except Exception as exc:  # noqa: BLE001 - fallo propio: se registra y gate decide
         logging.getLogger(f"warscan.{stage}").exception("%s falló", stage)
         status.write(stage, status.FALLO, started=t0, details={"error": type(exc).__name__})
         return 0
 
 
-def _publish_tree(src, dst, registry) -> int:
+_INVALID_JSON: list[str] = []
+
+
+def _write_sanitized(text: str, dst, registry) -> None:
+    """Escribe en /out el texto saneado. Si era JSON y el saneado lo rompe, se registra (report
+    falla) para que nadie consuma un archivo corrupto como si fuera válido."""
+    clean = sanitize_text(text, registry)
+    if dst.suffix == ".json":
+        try:
+            json.loads(text)
+        except ValueError:
+            pass        # ya venía inválido (lo informa la etapa que lo produjo)
+        else:
+            try:
+                json.loads(clean)
+            except ValueError:
+                _INVALID_JSON.append(str(dst.relative_to(paths.out())))
+    dst.write_text(clean, encoding="utf-8")
+
+
+# Crudos que NO se publican: contienen fragmentos de código (Semgrep `extra.lines`) o duplican
+# un resumen ya publicado. Sus versiones procesadas sí salen (spotbugs_*, pmd_*, semgrep_*).
+_UNPUBLISHED_RAW = {"semgrep", "pmd"}
+
+
+def _publish_tree(src, dst, registry, skip=frozenset()) -> int:
     """Copia saneada de un árbol de JSON/logs de /work a /out."""
     n = 0
     if not src.is_dir():
         return 0
     for f in sorted(src.rglob("*")):
+        rel = f.relative_to(src)
+        if rel.parts and rel.parts[0] in skip and f.suffix == ".json":
+            continue
         if f.is_file() and f.suffix in (".json", ".log"):
             target = dst / f.relative_to(src)
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(sanitize_text(f.read_text(encoding="utf-8", errors="replace"), registry),
-                              encoding="utf-8")
+            _write_sanitized(f.read_text(encoding="utf-8", errors="replace"), target, registry)
             n += 1
     return n
 
@@ -90,6 +117,7 @@ def _publish_tree(src, dst, registry) -> int:
 def _report() -> int:
     """Provisional: publica estados, logs, stack y hallazgos saneados en /out. Reportes completos en la Fase 5."""
     t0 = time.time()
+    _INVALID_JSON.clear()
     registry = SecretRegistry.load(paths.registry_file())
     log = logfilter.setup("report", registry)
     out = paths.out()
@@ -104,21 +132,21 @@ def _report() -> int:
             lines.append(sanitize_text(ln, registry))
     (out / "run.log").write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
     publicados = 0
-    for name in ("manifest.json", "stack.json", "eol.json", "cve_detalle.json", "cve_resumen.json"):
+    for name in ("manifest.json", "stack.json", "eol.json", "cve_detalle.json", "cve_resumen.json",
+                 "spotbugs_resumen.json", "spotbugs_seguridad.json", "pmd_resumen.json",
+                 "pmd_violaciones.json", "semgrep_resumen.json", "semgrep_resultados.json"):
         src = paths.work() / name
         if src.is_file():
-            (out / name).write_text(sanitize_text(src.read_text(encoding="utf-8"), registry),
-                                    encoding="utf-8")
+            _write_sanitized(src.read_text(encoding="utf-8"), out / name, registry)
             publicados += 1
     fdir = paths.work() / "findings"
     if fdir.is_dir():
         (out / "hallazgos").mkdir(exist_ok=True)
         for f in sorted(fdir.glob("*.json")):
-            (out / "hallazgos" / f.name).write_text(
-                sanitize_text(f.read_text(encoding="utf-8"), registry), encoding="utf-8")
+            _write_sanitized(f.read_text(encoding="utf-8"), out / "hallazgos" / f.name, registry)
             publicados += 1
     publicados += _publish_tree(paths.work() / "sbom", out / "sbom", registry)
-    publicados += _publish_tree(paths.work() / "raw", out / "raw", registry)
+    publicados += _publish_tree(paths.work() / "raw", out / "raw", registry, _UNPUBLISHED_RAW)
     rows = ["| Etapa | Resultado | Duración (s) |", "|---|---|---|"]
     for name in PIPELINE_STAGES:
         st = states.get(name)
@@ -127,14 +155,22 @@ def _report() -> int:
     resumen = (
         f"# warscan {__version__}: resumen de etapas\n\n"
         "Material CONFIDENCIAL. Versión en construcción: `prepare` (ingesta, desempaquetado, "
-        "stack y fin de soporte), `deps` (SBOM, Trivy, Grype) y `consolidate` (CVE por "
-        "librería con ajuste de severidad) están implementadas; las demás etapas de análisis "
-        "están pendientes.\n\n"
+        "stack y fin de soporte), `deps` (SBOM, Trivy, Grype), `consolidate` (CVE por "
+        "librería con ajuste de severidad), `bytecode` (SpotBugs + FSB), `decompile` "
+        "(Vineflower, jdeps), `pmd` y `sast` (Semgrep) están implementadas; las demás etapas "
+        "de análisis están pendientes.\n\n"
         + _cve_summary_md(paths.work() / "cve_resumen.json")
+        + _code_summary_md(paths.work())
         + "\n".join(rows) + "\n"
     )
     (out / "resumen.md").write_text(resumen, encoding="utf-8")
-    status.write("report", status.OK, started=t0, details={"archivos": 3 + publicados})
+    if _INVALID_JSON:
+        log.error("el saneado dejó JSON inválido en: %s", ", ".join(_INVALID_JSON))
+        status.write("report", status.FALLO, started=t0,
+                     details={"archivos": 3 + publicados, "error": "JSON inválido tras sanear",
+                              "json_invalidos": list(_INVALID_JSON)})
+    else:
+        status.write("report", status.OK, started=t0, details={"archivos": 3 + publicados})
     # copia el propio estado de report
     shutil.copyfile(paths.status_dir() / "report.json", out / "estado" / "report.json")
     log.info("resumen escrito en /out (%d etapas)", len(states))
@@ -154,6 +190,26 @@ def _cve_summary_md(f) -> str:
             f"solo Grype {fu.get('solo_grype', 0)}.\n"
             f"- Severidad del escáner: {raw or 'sin filas'}.\n"
             f"- Severidad ajustada: {adj or 'sin filas'}.\n\n")
+
+
+def _code_summary_md(work) -> str:
+    def load(name):
+        f = work / name
+        return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
+    sb, pmd, sg = load("spotbugs_resumen.json"), load("pmd_resumen.json"), load("semgrep_resumen.json")
+    if not (sb or pmd or sg):
+        return ""
+    lines = ["## Código propio\n"]
+    if sb:
+        top = ", ".join(f"{k} {v}" for k, v in list(sb.get("security_por_tipo", {}).items())[:8])
+        lines.append(f"- SpotBugs + FSB: {sb.get('total', 0)} avisos, {sb.get('security', 0)} SECURITY"
+                     + (f" ({top})" if top else "") + ".")
+    if sg:
+        lines.append(f"- Semgrep: {sg.get('resultados', 0)} resultados en {sg.get('archivos', 0)} archivos, "
+                     f"{sg.get('errores', 0)} errores.")
+    if pmd:
+        lines.append(f"- PMD (indicativo, código descompilado): {pmd.get('total', 0)} violaciones.")
+    return "\n".join(lines) + "\n\n"
 
 
 def _canary_check() -> int:
@@ -240,6 +296,10 @@ COMMANDS = {
     "prepare": _prepare,
     "deps": lambda: _guarded("deps", "deps"),
     "consolidate": lambda: _guarded("consolidate", "consolidate"),
+    "bytecode": lambda: _guarded("bytecode", "jvm", "run_bytecode"),
+    "decompile": lambda: _guarded("decompile", "jvm", "run_decompile"),
+    "pmd": lambda: _guarded("pmd", "jvm", "run_pmd"),
+    "sast": lambda: _guarded("sast", "sast"),
     "report": _report,
     "canary-check": _canary_check,
     "gate": _gate,

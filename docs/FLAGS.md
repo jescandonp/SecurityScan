@@ -48,12 +48,54 @@ usarse. Se completa etapa por etapa.
   propiedad `syft:location:0:path`. Es el inventario oficial del reporte; `raw/inventory_diff.json`
   lo compara con el de Trivy.
 
-## Semgrep 1.188.0
+## Semgrep 1.188.0 (validado en Fase 3, 6-dic-2026, sin red)
 
-- `SEMGREP_SEND_METRICS=off`, `SEMGREP_ENABLE_VERSION_CHECK=0`; `--version` no usa red.
-- Pendiente Fase 3: `--metrics=off`, `--disable-version-check`, reglas locales.
+- `semgrep scan --metrics=off --disable-version-check --no-git-ignore --oss-only --json
+  --output /work/raw/semgrep/semgrep.json -q --jobs N --timeout 30 --max-memory 0
+  --config /opt/warscan/rules/custom --config /opt/warscan/rules/community/java /work/decomp`.
+- Variables `SEMGREP_SEND_METRICS=off` y `SEMGREP_ENABLE_VERSION_CHECK=0`.
+- **Trampa encontrada**: una ruta RELATIVA que empieza por `r/` (p. ej. `--config r/regla.yaml`)
+  Semgrep la toma como regla del registro y trata de descargarla de `semgrep.dev`. Sin red falla
+  (correcto), pero por eso la etapa solo acepta rutas absolutas a carpetas que existen y, si
+  Semgrep termina con error y el log menciona descarga o registro, lo reporta como «intentó
+  resolver reglas remotas».
+- Reglas comunitarias: `semgrep/semgrep-rules`, carpeta `java`, commit
+  `a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2` (10-nov-2026): es el último commit anterior a la
+  revisión manual del 3-dic (el siguiente cambio en `java/` es del 5-dic), así que es el mismo
+  conjunto que pudo usar la revisión (AC-A6). 124 archivos, con `SHA256SUMS` y prueba unitaria.
+- `semgrep --test` sobre reglas propias + `tests/semgrep/`: 9/9 en verde (`scripts/test-rules.sh`).
 
-## SpotBugs 4.10.5, PMD 7.30.0, Vineflower 1.12.0, Dependency-Check 12.1.0
+## SpotBugs 4.10.5 + Find Security Bugs 1.14.0 (validado en Fase 3)
 
-- `spotbugs -version`, `pmd --version`, `dependency-check.sh --version` verificados sin red.
-- Pendiente Fases 3 y 8: flags de análisis.
+- `spotbugs -textui -maxHeap <MB> -pluginList /opt/warscan/lib/fsb.jar -effort:max -medium
+  -xml:withMessages=<war>.xml -sarif=<war>.sarif -auxclasspathFromFile <lista> -onlyAnalyze
+  '<prefijo>.-' <WEB-INF/classes> <JAR internos extraídos>`. XML y SARIF salen de la MISMA corrida.
+- `-auxclasspathFromFile` evita el límite de longitud de la línea de comandos con muchos JAR.
+- Sin red, log4j de SpotBugs imprime `UnknownHostException` al arrancar (no puede resolver el
+  nombre del contenedor). Es ruido: se filtra del log y no afecta el resultado.
+- Los errores de detector quedan en `<Errors errors="N">` del XML; se registran como advertencia y
+  la etapa sigue (spec: «NPE de detector como WARN»).
+
+## Vineflower 1.12.0 (validado en Fase 3)
+
+- `java -jar vineflower.jar --bytecode-source-mapping=1 --dump-code-lines=1 --log-level=warn
+  --thread-count=N <clases> <destino>`.
+- `-s`/`--silent` delante de otras opciones hace que estas se tomen como rutas («missing …,
+  ignored»); por eso no se usa.
+
+## jdeps (JDK 21.0.13)
+
+- `jdeps --multi-release 21 --ignore-missing-deps -summary -cp <lib/*.jar> <clases propias>
+  <lib/*.jar>` → aristas `archivo -> archivo`. Un JAR sin aristas entrantes de otro archivo se
+  marca «no referenciado» (regla G-04).
+
+## PMD 7.30.0 (validado en Fase 3)
+
+- `pmd check --no-cache --no-progress --no-fail-on-violation --threads N
+  -R /opt/warscan/rules/pmd/warscan-pmd.xml -d /work/decomp/<war> -f json -r <war>.json`.
+- `AvoidLosingExceptionInformation` está marcada para retiro en PMD 8; se conserva en 7.30.0 para
+  reproducir el ruleset de la revisión (solo imprime una advertencia).
+
+## Dependency-Check 12.1.0
+
+- `dependency-check.sh --version` verificado sin red. Pendiente Fase 8: flags de análisis.

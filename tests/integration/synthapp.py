@@ -120,3 +120,20 @@ def eol_db(db: Path, tag: str = "2026-12-03") -> Path:
     for product, releases in data.items():
         (db / "eol" / f"{product}.json").write_text(json.dumps({"result": {"releases": releases}}))
     return db
+
+
+def compiled_war(path: Path, classes_dir: Path) -> Path:
+    """WAR con clases REALES (compiladas de tests/fixtures/java) y las librerías ficticias de
+    backend_war. Lo usan las pruebas en contenedores de la Fase 3 (SpotBugs, Vineflower, jdeps)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n")
+        zf.writestr("WEB-INF/web.xml", "<web-app/>")
+        for f in sorted(classes_dir.rglob("*.class")):
+            zf.write(f, "WEB-INF/classes/" + f.relative_to(classes_dir).as_posix())
+        zf.writestr("WEB-INF/classes/application.properties",
+                    "spring.datasource.url=jdbc:oracle:thin:@servidor-bd:1521/X\n")
+        for art, grp, ver in (("jackson-databind", "com.fasterxml.jackson.core", "2.13.5"),
+                              ("mysql-connector-j", "com.mysql", "8.0.33")):
+            zf.writestr(f"WEB-INF/lib/{art}-{ver}.jar", fake_jar(grp, art, ver))
+    return path

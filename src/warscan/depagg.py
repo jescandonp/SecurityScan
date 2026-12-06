@@ -281,7 +281,7 @@ def merge(hits: list[RawHit]) -> list[CveRow]:
 class Context:
     stack: dict[str, dict]                         # war → registro de stack.json
     eol: dict[tuple[str, str], bool]               # (war, componente) → eol
-    unreferenced: set[str] | None = None           # G-04: librerías sin referencias (jdeps, Fase 3)
+    unreferenced: dict[str, set[str]] | None = None  # G-04: war → librerías sin referencias (jdeps)
     server_groups: tuple[str, ...] = WEBLOGIC_PROVIDED_GROUPS
 
     @classmethod
@@ -299,7 +299,7 @@ class Context:
         unref = None
         f = work / "raw" / "jdeps" / "no_referenciadas.json"
         if f.is_file():
-            unref = set(json.loads(f.read_text(encoding="utf-8")))
+            unref = {w: set(libs) for w, libs in json.loads(f.read_text(encoding="utf-8")).items()}
         return cls(st, eol, unref, server_groups or WEBLOGIC_PROVIDED_GROUPS)
 
 
@@ -407,7 +407,7 @@ def apply_rules(rows: list[CveRow], ctx: Context) -> None:
         if vendor and _cap(r, "baja"):
             _note(r, "G-03", f"driver {vendor} solo usado por perfiles distintos del de producción")
         # G-04: sin referencias (jdeps; disponible desde la Fase 3).
-        if ctx.unreferenced is not None and r.library in ctx.unreferenced:
+        if ctx.unreferenced is not None and all(r.library in ctx.unreferenced.get(w, ()) for w in r.wars):
             lvl = max(ORDER["baja"], ORDER[r.severity_adjusted] - 1)
             if lvl < ORDER[r.severity_adjusted]:
                 r.severity_adjusted = NAMES[lvl]
