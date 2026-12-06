@@ -25,6 +25,9 @@ class Finding:
     severity_adjusted: str | None = None
     adjust_reason: str | None = None
     fingerprint: str = ""
+    cves: list[str] = field(default_factory=list)
+    current_version: str | None = None
+    fixed_version: str | None = None
 
     def __post_init__(self) -> None:
         if self.severity_raw not in SEVERITIES:

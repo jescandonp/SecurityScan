@@ -1,5 +1,19 @@
 # Cambios
 
+## 0.3.0 (Fase 2, 6-dic-2026)
+
+- Etapa `deps` (imagen warscan-deps): SBOM CycloneDX con Syft, Trivy `rootfs` y Grype sobre el
+  SBOM, todo sin red y con `/db` de solo lectura; comparación de inventarios Syft/Trivy en
+  `raw/inventory_diff.json`. Falla (código 3) si falta alguna base.
+- Etapa `consolidate`: filas CVE×librería deduplicadas por (librería, versión, CVE) con fuente
+  trivy / grype / trivy+grype, KEV y EPSS de Grype; reglas genéricas G-01…G-08 con
+  `regla_ajuste` y justificación por fila; sobreescrituras por proyecto
+  (`overrides/<PROJECT>.yaml`); un hallazgo DEP por librería con versión corregida sugerida.
+- `report` publica SBOM, salidas crudas saneadas, `cve_detalle.json`, `cve_resumen.json` y un
+  resumen de dependencias en `resumen.md`.
+- `warscan.yaml`: clave `weblogic_provee` para la regla G-02.
+- La prueba de canarios en contenedores acepta que `deps` falle solo por bases faltantes.
+
 ## 0.2.0 (Fase 1, 6-dic-2026)
 
 - Etapa `prepare`: inventario de la entrega con SHA-256 (zip contenedor, carpeta o WAR suelto),

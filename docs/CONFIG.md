@@ -16,6 +16,11 @@ execution_target: weblogic
 # 2032, Java 17 hasta 2029. Con oracle-jdk (fin del soporte "Premier") Java 8 y 17 salen sin soporte.
 java_eol_product: eclipse-temurin
 
+# Grupos Maven que WebLogic trae en su classpath (regla G-02). Prefijo exacto ("org.slf4j"
+# cubre org.slf4j y org.slf4j.*); terminado en "." o "-" cubre cualquier sufijo. Por defecto,
+# ver WEBLOGIC_PROVIDED_GROUPS en src/warscan/depagg.py.
+weblogic_provee: [com.fasterxml.jackson, org.slf4j, "javax."]
+
 # Paralelismo de desempaquetado (también por la variable PARALLELISM).
 parallelism: 2
 
@@ -27,3 +32,32 @@ limits:
   max_ratio: 200                   # proporción máxima de compresión...
   ratio_min_bytes: 1048576         # ...para entradas de más de 1 MiB
 ```
+
+# Sobreescrituras de severidad: `overrides/<PROJECT>.yaml`
+
+Capa 2 del ajuste (spec v2 §6.2). `PROJECT` sale de `--project` del wrapper. Se aplican después
+de las reglas genéricas G-01…G-08 y quedan en `regla_ajuste` como `P-01`, `P-02`…
+
+```yaml
+project: SICobertura
+rules:
+  - match: { library: "org.yaml:snakeyaml" }          # g:a exacto, o solo el artifactId
+    severity: medium                                   # critical|high|medium|low|info o en español
+    reason: "CVE-2022-1471 solo aplica a YAML no confiable; no se encontró ese uso"
+    author: jescandon
+    expires: 2027-06-30
+  - match: { library_group: "org.springframework", line: "5.3" }   # grupo y subgrupos; línea 5.3.x
+    severity: high
+    reason: "Línea sin soporte OSS; varios CVE solo corregidos en 6.2.x+"
+    expires: 2027-06-30
+  - match: { cve: "CVE-2016-1000027" }
+    severity: low
+    reason: "HttpInvoker no se usa"
+    expires: 2027-06-30
+```
+
+- Todas las claves de `match` deben cumplirse. Gana la primera regla que coincide.
+- `reason` y `severity` son obligatorias; `expires` en formato AAAA-MM-DD.
+- Una regla vencida se ignora y se avisa en el log y en `estado/consolidate.json`.
+- Nunca baja un CVE que está en KEV (sí puede subirlo).
+- Un archivo inválido detiene la consolidación con error de uso (código 2).
