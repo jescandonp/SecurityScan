@@ -121,3 +121,16 @@ usarse. Se completa etapa por etapa.
   estándar Helvetica (WinAnsi): los caracteres fuera de cp1252 se transliteran (`→` a `->`).
 - Los flujos salen como `/Filter [/ASCII85Decode /FlateDecode]` y sin salto de línea antes de
   `endstream`; `canary-check` decodifica ese formato (antes solo leía Flate puro).
+
+## Modo fuente (Fase 9)
+
+- Lockfiles del fuente: `trivy fs --offline-scan --skip-db-update --skip-java-db-update --scanners vuln
+  --skip-dirs "**/.git"` sobre `/work/src/<id>/` → `raw/trivy-src/<id>.json`. Se descartan los
+  resultados de tipo pom/gradle/jar (S-67).
+- `iac`: `trivy config --skip-check-update --disable-telemetry --skip-version-check --format json`
+  sobre `/work/despliegue/`. Verificado sin red (`network_mode: none`) con Trivy de la imagen deps:
+  las reglas embebidas cubren Dockerfile y Kubernetes.
+- Semgrep: varios objetivos en una llamada (`semgrep scan … <dir1> <dir2>`), uno por `src/main/java`.
+- PMD: una llamada por `src/main/java`.
+- Historial git: dulwich 1.2.22 (`Repo.get_walker`, `object_store.iter_tree_contents`); luego
+  Gitleaks en modo `dir` sobre las versiones anteriores extraídas a un temporal.

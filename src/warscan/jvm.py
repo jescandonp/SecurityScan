@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from . import paths, stack, status
+from . import paths, sources, stack, status
 from .masking import SecretRegistry, sanitize_text
 
 log = logging.getLogger("warscan.jvm")
@@ -317,34 +317,43 @@ def run_pmd() -> int:
     decomp, out = work / "decomp", work / "raw" / "pmd"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    wars = sorted(d for d in decomp.iterdir() if d.is_dir()) if decomp.is_dir() else []
-    if not wars:
-        status.write("pmd", status.OMITIDA, started=t0, details={"nota": "sin código descompilado"})
+    src_dirs = sources.java_dirs(work)
+    if src_dirs:
+        objetivo = "fuente"
+        targets = [(f"{sid}-{i}" if sum(1 for s_, _ in src_dirs if s_ == sid) > 1 else sid, d, work / "src" / sid)
+                   for i, (sid, d) in enumerate(src_dirs)]
+    else:
+        objetivo = "descompilado"
+        targets = [(d.name, d, d) for d in sorted(decomp.iterdir()) if d.is_dir()] if decomp.is_dir() else []
+    if not targets:
+        status.write("pmd", status.OMITIDA, started=t0, details={"nota": "sin fuente ni código descompilado"})
         return 0
     rows, errors, failed = [], [], []
-    for w in wars:
-        rep = out / f"{w.name}.json"
-        rc, _ = _run(pmd_cmd(w, rep), out / f"{w.name}.log", reg)
+    for name, w, rel_base in targets:
+        rep = out / f"{name}.json"
+        rc, _ = _run(pmd_cmd(w, rep), out / f"{name}.log", reg)
         if rc != 0 or not rep.is_file():
-            failed.append(w.name)
+            failed.append(name)
             continue
-        r, e = parse_pmd(json.loads(rep.read_text(encoding="utf-8")), w.name, w)
+        r, e = parse_pmd(json.loads(rep.read_text(encoding="utf-8")), rel_base.name, rel_base)
+        for row in r:
+            row["origen"] = objetivo
         rows += r
         errors += e
     summary = {"total": len(rows), "por_regla": dict(Counter(r["regla"] for r in rows).most_common()),
                "por_war": dict(sorted(Counter(r["war"] for r in rows).items())),
-               "errores_de_proceso": len(errors), "indicativo": True}
+               "errores_de_proceso": len(errors), "indicativo": True, "objetivo": objetivo}
     (work / "pmd_resumen.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
                                            encoding="utf-8")
     (work / "pmd_violaciones.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n",
                                                encoding="utf-8")
-    details = {"wars": len(wars), "resumen": {k: summary[k] for k in ("total", "por_regla", "errores_de_proceso")},
+    details = {"wars": len(targets), "objetivo": objetivo, "resumen": {k: summary[k] for k in ("total", "por_regla", "errores_de_proceso")},
                "fallidos": failed}
     if errors:
-        log.warning("PMD: %d archivos no se pudieron analizar (código descompilado); se continúa", len(errors))
+        log.warning("PMD: %d archivos no se pudieron analizar (%s); se continúa", len(errors), objetivo)
     if failed:
         status.write("pmd", status.FALLO, started=t0, details={**details, "error": f"PMD falló en {len(failed)} WAR"})
     else:
         status.write("pmd", status.OK, started=t0, details=details)
-    log.info("pmd: %d violaciones en %d WAR (indicativo)", len(rows), len(wars))
+    log.info("pmd: %d violaciones en %d objetivos (%s, indicativo)", len(rows), len(targets), objetivo)
     return 0

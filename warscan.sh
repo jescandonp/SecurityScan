@@ -1,7 +1,8 @@
 #!/bin/sh
 # warscan (Linux / WSL). Único requisito en el host: Docker con el plugin compose.
 #
-#   ./warscan.sh scan <entrada> [--out DIR] [--project NOMBRE] [--baseline findings.json]
+#   ./warscan.sh scan <entrada> [--out DIR] [--project NOMBRE] [--delivery-version V]
+#                      [--baseline findings.json] [--overrides DIR]
 #   ./warscan.sh diff <base/findings.json> <actual/findings.json> [--out DIR]
 #   ./warscan.sh doctor        versiones, IDs de imagen vs images.lock, red y compose
 #   ./warscan.sh db-info       manifiesto de la imagen de bases en uso
@@ -18,7 +19,7 @@ cd "$HERE"
 # shellcheck disable=SC1091
 set -a; . ./.env; set +a
 REGISTRY=${REGISTRY:-local}
-WARSCAN_VERSION=${WARSCAN_VERSION:-0.8.0}
+WARSCAN_VERSION=${WARSCAN_VERSION:-0.9.0}
 CORE="$REGISTRY/warscan-core:$WARSCAN_VERSION"
 
 die() { echo "warscan: $*" >&2; exit 2; }
@@ -32,9 +33,12 @@ compose_ok() {
 cmd_scan() {
   [ $# -ge 1 ] || die "uso: warscan.sh scan <entrada> [--out DIR] [--project NOMBRE]"
   input=$1; shift
-  out="./out"; project="default"; baseline=""
+  out="./out"; project="default"; baseline=""; DELIVERY_VERSION=""
   while [ $# -gt 0 ]; do
     case "$1" in
+      --delivery-version) DELIVERY_VERSION=$2; shift 2 ;;
+      --overrides) [ -d "$2" ] || die "no existe la carpeta de overrides: $2"
+                   OVERRIDES_DIR=$(cd "$2" && pwd); export OVERRIDES_DIR; shift 2 ;;
       --out) out=$2; shift 2 ;;
       --baseline) baseline=$2; shift 2 ;;
       --project) project=$2; shift 2 ;;
@@ -65,7 +69,7 @@ cmd_scan() {
     WARSCAN_IMAGE_IDS="$WARSCAN_IMAGE_IDS$img=$(docker image inspect -f '{{.Id}}' "$REGISTRY/warscan-$img:$WARSCAN_VERSION" 2>/dev/null || echo ausente);"
   done
   WARSCAN_IMAGE_IDS="${WARSCAN_IMAGE_IDS}db=$(docker image inspect -f '{{.Id}}' "$REGISTRY/warscan-db:$DB_TAG" 2>/dev/null || echo ausente)"
-  export INPUT_DIR INPUT_ONLY OUT_DIR OUT_GID PROJECT WARSCAN_IMAGE_IDS
+  export INPUT_DIR INPUT_ONLY OUT_DIR OUT_GID PROJECT WARSCAN_IMAGE_IDS DELIVERY_VERSION
   echo "warscan: entrada=$INPUT_DIR salida=$OUT_DIR proyecto=$PROJECT bases=$DB_TAG"
   rc=0
   docker compose up --abort-on-container-failure --remove-orphans report || rc=$?
@@ -87,6 +91,10 @@ cmd_doctor() {
   if [ ! -f images.lock ]; then echo "  [XX] falta images.lock"; bad=1; else
     while read -r ref id; do
       [ -n "$ref" ] || continue
+      case "$ref" in                         # solo las imágenes de esta versión y la base en uso
+        */warscan-db:"$DB_TAG"|*/warscan-*:"$WARSCAN_VERSION") ;;
+        *) continue ;;
+      esac
       have=$(docker image inspect -f '{{.Id}}' "$ref" 2>/dev/null || echo "ausente")
       if [ "$have" = "$id" ]; then echo "  [OK] $ref"
       else echo "  [XX] $ref: esperado $id, encontrado $have"; bad=1; fi
@@ -157,7 +165,7 @@ cmd_bundle() {
   tmp=$(mktemp -d)
   mkdir -p "$tmp/warscan/overrides" "$tmp/warscan/docs"
   cp compose.yaml warscan.sh warscan.ps1 .env.example versions.lock README.md CHANGELOG.md "$tmp/warscan/"
-  cp docs/CONFIG.md "$tmp/warscan/docs/"; cp -r ci "$tmp/warscan/" 2>/dev/null || true
+  cp docs/CONFIG.md "$tmp/warscan/docs/"; cp -r ci bandeja "$tmp/warscan/" 2>/dev/null || true
   cp overrides/*.example* "$tmp/warscan/overrides/" 2>/dev/null || true
   for r in $refs "$dbref"; do echo "$r $(docker image inspect -f '{{.Id}}' "$r")"; done > "$tmp/warscan/images.lock"
   sed -e "s/^WARSCAN_VERSION=.*/WARSCAN_VERSION=$WARSCAN_VERSION/" -e "s/^DB_TAG=.*/DB_TAG=$DB_TAG/" \

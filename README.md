@@ -36,6 +36,18 @@ En Windows: `.\warscan.ps1 scan C:\entregas\X -Out .\out -Project X`.
 | 4 | Falló una etapa opcional | 5.ª |
 | 0 | Correcto | — |
 
+## Bandeja (doble clic)
+
+```sh
+bandeja/analizar.sh init ~/warscan     # Windows: .\bandeja\analizar.ps1 init -HomeDir C:\warscan
+# deje cada entrega en ~/warscan/bandeja/<proyecto>-<versión>/ (fuente + WAR) y cree LISTO
+~/warscan/analizar.sh                  # Windows: doble clic en C:\warscan\Analizar.cmd
+~/warscan/analizar.sh --vigilar        # modo continuo
+```
+
+Informes en `informes/<proyecto>/<versión>_<fecha>/`, comparados con la corrida anterior del mismo
+proyecto. Detalle en `docs/FASE9.md`.
+
 ## Equipo sin internet (paquete)
 
 En la máquina de construcción (con las imágenes y `warscan-db` ya hechas):

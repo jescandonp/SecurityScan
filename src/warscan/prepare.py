@@ -112,6 +112,20 @@ def run() -> int:
         status.write("prepare", status.FALLO, started=t0, details={"error": exc.reason})
         return 0
     ingest.copy_sql(inv, work)
+    src_records, src_warnings = ingest.copy_sources(
+        inv, work, int(os.environ.get("WARSCAN_MAX_SOURCE_MB", "4096")) * 1024 * 1024)
+    (work / "fuentes.json").write_text(json.dumps(src_records, ensure_ascii=False, indent=2) + "\n",
+                                       encoding="utf-8")
+    deploy = work / "despliegue"
+    shutil.rmtree(deploy, ignore_errors=True)
+    index = {}
+    for i, (dp, shown) in enumerate(inv.despliegue_paths):
+        (deploy / f"{i:03d}").mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(dp, deploy / f"{i:03d}" / dp.name)
+        index[f"{i:03d}/{dp.name}"] = shown
+    if index:   # para que `iac` muestre la ruta de la entrega, no la copia
+        (work / "despliegue_indice.json").write_text(json.dumps(index, ensure_ascii=False, indent=2,
+                                                                sort_keys=True) + "\n", encoding="utf-8")
     ok_wars = [w for w in inv.wars if w.estado == "desempaquetado"]
     rejected = [w for w in inv.wars if w.estado == "rechazado"] + inv.rechazados
     log.info("entrega %s: %d WAR desempaquetados, %d rechazados, %d raíces de fuente, %d SQL",
@@ -135,7 +149,7 @@ def run() -> int:
     jars_root = work / "jars"
     if jars_root.exists():
         shutil.rmtree(jars_root)
-    notes = []
+    notes = list(src_warnings)
     for w in ok_wars:
         wdir = work / "wars" / w.id
         rec = stack.detect(wdir, w.id, w.nombre, w.sha256, prefix)

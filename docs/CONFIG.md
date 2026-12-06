@@ -79,6 +79,19 @@ rules:
 La etapa `frontend` necesita las firmas de Retire.js en `warscan-db` (`/db/retire/jsrepository.json`,
 las trae `db.Dockerfile`). Sin ellas, y con un front en la entrega, la etapa falla (código 4, opcional).
 
+# Modo fuente y bandeja (Fase 9)
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `WARSCAN_MAX_SOURCE_MB` | 4096 | Tope del fuente copiado a `/work/src` (lo que no cabe se omite y se avisa). |
+| `DELIVERY_VERSION` | vacío | Versión de la entrega para los informes; `scan --delivery-version` la fija. |
+| `IAC_TIMEOUT_S` | 900 | Tiempo máximo de `trivy config` en `iac`. |
+| `WARSCAN_HOME` | `~/warscan` | Raíz de la bandeja (`bandeja/`, `en-proceso/`, `informes/`, `procesadas/`, `config/`). |
+| `WARSCAN_ESTABLE_S` | 60 | Segundos sin cambios para dar por copiada una entrega sin `LISTO`. |
+| `WARSCAN_PAUSA_S` | 30 | Intervalo de `--vigilar`. |
+| `WARSCAN_BORRAR_PROCESADAS` | 0 | `1` borra la entrega original tras analizarla en vez de moverla a `procesadas/`. |
+| `WARSCAN_ABRIR_PDF` | 1 | `0` no abre el PDF al terminar una pasada manual. |
+
 # Informes (Fase 5)
 
 | Variable | Por defecto | Uso |
