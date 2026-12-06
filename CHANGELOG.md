@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.6.0 (Fase 5, 6-dic-2026)
+
+- `consolidate`: hallazgos de código por familia (COD-01…09 de la referencia) desde SpotBugs y
+  Semgrep, MNT-RUIDO, lista de verificación manual y `findings.json` canónico (esquema 1.0 con
+  RunMeta: herramientas, imágenes, bases, SAST, etapas y huellas de la entrega).
+- Hallazgos manuales del proyecto (`manual:` en `overrides/<PROYECTO>.yaml`).
+- `report`: informe Markdown, Excel con las 6 hojas, SARIF 2.1.0 validado contra el esquema OASIS,
+  HTML autocontenido y PDF tamaño carta (ReportLab), todos desde el mismo `findings.json` saneado.
+- `canary-check` ahora lee flujos PDF en ASCII85+Flate y sin salto de línea antes de `endstream`.
+- `warscan.sh` / `warscan.ps1` pasan el ID de cada imagen a RunMeta.
+
 ## 0.5.0 (Fase 4, 6-dic-2026)
 
 - `config`: reglas CFG sobre application*/bootstrap* (WAR y JAR internos), fusionadas entre WAR,

@@ -149,6 +149,8 @@ def _report() -> int:
             publicados += 1
     publicados += _publish_tree(paths.work() / "sbom", out / "sbom", registry)
     publicados += _publish_tree(paths.work() / "raw", out / "raw", registry, _UNPUBLISHED_RAW)
+    report_files, report_errors = _final_reports(out, registry, log)
+    publicados += len(report_files)
     rows = ["| Etapa | Resultado | Duración (s) |", "|---|---|---|"]
     for name in PIPELINE_STAGES:
         st = states.get(name)
@@ -156,11 +158,8 @@ def _report() -> int:
             rows.append(f"| {name} | {st['resultado']} | {st.get('duracion_s', '')} |")
     resumen = (
         f"# warscan {__version__}: resumen de etapas\n\n"
-        "Material CONFIDENCIAL. Versión en construcción: `prepare` (ingesta, desempaquetado, "
-        "stack y fin de soporte), `deps` (SBOM, Trivy, Grype), `consolidate` (CVE por "
-        "librería con ajuste de severidad), `bytecode` (SpotBugs + FSB), `decompile` "
-        "(Vineflower, jdeps), `pmd` y `sast` (Semgrep) están implementadas; las demás etapas "
-        "de análisis están pendientes.\n\n"
+        "Material CONFIDENCIAL. Informes: "
+        + (", ".join(f"`{f}`" for f in report_files) or "no generados (ver estado/report.json)") + ".\n\n"
         + _cve_summary_md(paths.work() / "cve_resumen.json")
         + _code_summary_md(paths.work())
         + "\n".join(rows) + "\n"
@@ -168,15 +167,58 @@ def _report() -> int:
     (out / "resumen.md").write_text(resumen, encoding="utf-8")
     if _INVALID_JSON:
         log.error("el saneado dejó JSON inválido en: %s", ", ".join(_INVALID_JSON))
-        status.write("report", status.FALLO, started=t0,
-                     details={"archivos": 3 + publicados, "error": "JSON inválido tras sanear",
-                              "json_invalidos": list(_INVALID_JSON)})
+        report_errors.append("JSON inválido tras sanear")
+    if report_errors:
+        if not _INVALID_JSON:
+            log.error("informes: %s", "; ".join(report_errors))
+        details = {"archivos": 3 + publicados, "error": "; ".join(report_errors)[:2000], "informes": report_files}
+        if _INVALID_JSON:
+            details["json_invalidos"] = list(_INVALID_JSON)
+        status.write("report", status.FALLO, started=t0, details=details)
     else:
-        status.write("report", status.OK, started=t0, details={"archivos": 3 + publicados})
+        status.write("report", status.OK, started=t0, details={"archivos": 3 + publicados,
+                                                                "informes": report_files})
     # copia el propio estado de report
     shutil.copyfile(paths.status_dir() / "report.json", out / "estado" / "report.json")
     log.info("resumen escrito en /out (%d etapas)", len(states))
     return 0
+
+
+def _final_reports(out, registry, log) -> tuple[list[str], list[str]]:
+    """Fase 5: findings.json saneado → MD, Excel, SARIF, HTML y PDF (todos desde el mismo doc)."""
+    from . import report_html, report_md, report_pdf, report_sarif, report_xlsx, validate
+    src = paths.work() / "findings.json"
+    if not src.is_file():
+        log.warning("sin findings.json: no se generan informes (consolidate no corrió)")
+        return [], []
+    clean = sanitize_text(src.read_text(encoding="utf-8"), registry)
+    try:
+        doc = json.loads(clean)
+    except ValueError:
+        _INVALID_JSON.append("findings.json")
+        return [], []
+    files, errors = [], []
+
+    def put(name, fn):
+        try:
+            fn(out / name)
+            files.append(name)
+        except Exception as exc:  # noqa: BLE001 - un informe roto no debe tapar a los demás
+            log.exception("no se pudo generar %s", name)
+            errors.append(f"{name}: {exc.__class__.__name__}")
+
+    put("findings.json", lambda p: p.write_text(clean, encoding="utf-8"))
+    sarif = report_sarif.render(doc)
+    for e in validate.sarif_errors(sarif):
+        errors.append(f"SARIF fuera de esquema: {e}")
+    put(report_sarif.FILE_NAME, lambda p: p.write_text(
+        sanitize_text(json.dumps(sarif, ensure_ascii=False, indent=2), registry), encoding="utf-8"))
+    put(report_xlsx.file_name(doc), lambda p: report_xlsx.render(doc, p))
+    put(report_html.file_name(doc), lambda p: p.write_text(report_html.render(doc), encoding="utf-8"))
+    put(report_pdf.file_name(doc), lambda p: report_pdf.render(doc, p))
+    names = files + [report_md.file_name(doc)]
+    put(report_md.file_name(doc), lambda p: p.write_text(report_md.render(doc, names), encoding="utf-8"))
+    return files, errors
 
 
 def _cve_summary_md(f) -> str:

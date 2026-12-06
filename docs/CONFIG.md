@@ -78,3 +78,33 @@ rules:
 
 La etapa `frontend` necesita las firmas de Retire.js en `warscan-db` (`/db/retire/jsrepository.json`,
 las trae `db.Dockerfile`). Sin ellas, y con un front en la entrega, la etapa falla (código 4, opcional).
+
+# Informes (Fase 5)
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `PDF_PAGE_SIZE` | letter | Tamaño del PDF: `letter` (carta) o `a4`. |
+
+Salidas en `/out`: `Reporte_Seguridad_<proyecto>_<versión>.{md,xlsx,html,pdf}`, `findings.json`
+(esquema `src/warscan/schemas/findings.schema.json`, versión 1.0) y `findings.sarif` (SARIF 2.1.0,
+validado contra el esquema OASIS). Todos salen del mismo `findings.json` saneado.
+
+## Hallazgos de la verificación manual
+
+Lo que la herramienta no detecta (lista «verificación manual» del informe) se carga en el mismo
+`overrides/<PROYECTO>.yaml`, con origen `manual`:
+
+```yaml
+manual:
+  - id: COD-02
+    severity: media             # critical|high|medium|low|info (o en español)
+    title: Consola SQL web en administración
+    description: El módulo de administración permite ejecutar SQL.
+    components: [sicobertura-admin]
+    recommendation: Retirar la consola del release.
+    author: jescandon
+    evidence: "Clase AdminSqlController, método ejecutar"   # texto libre, sin valores
+```
+
+Si el `id` coincide con una referencia de la lista (p. ej. COD-02), ese punto sale de la lista.
+Un hallazgo manual inválido detiene la consolidación con error de uso (código 2).

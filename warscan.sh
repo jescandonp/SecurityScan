@@ -15,7 +15,7 @@ cd "$HERE"
 # shellcheck disable=SC1091
 set -a; . ./.env; set +a
 REGISTRY=${REGISTRY:-local}
-WARSCAN_VERSION=${WARSCAN_VERSION:-0.5.0}
+WARSCAN_VERSION=${WARSCAN_VERSION:-0.6.0}
 CORE="$REGISTRY/warscan-core:$WARSCAN_VERSION"
 
 die() { echo "warscan: $*" >&2; exit 2; }
@@ -49,7 +49,12 @@ cmd_scan() {
   OUT_DIR=$(cd "$out" && pwd)
   OUT_GID=$(stat -c %g "$OUT_DIR" 2>/dev/null || echo 10001)
   PROJECT=$project
-  export INPUT_DIR INPUT_ONLY OUT_DIR OUT_GID PROJECT
+  WARSCAN_IMAGE_IDS=""                        # para RunMeta: ID (digest) de cada imagen usada
+  for img in core deps jvm sast; do
+    WARSCAN_IMAGE_IDS="$WARSCAN_IMAGE_IDS$img=$(docker image inspect -f '{{.Id}}' "$REGISTRY/warscan-$img:$WARSCAN_VERSION" 2>/dev/null || echo ausente);"
+  done
+  WARSCAN_IMAGE_IDS="${WARSCAN_IMAGE_IDS}db=$(docker image inspect -f '{{.Id}}' "$REGISTRY/warscan-db:$DB_TAG" 2>/dev/null || echo ausente)"
+  export INPUT_DIR INPUT_ONLY OUT_DIR OUT_GID PROJECT WARSCAN_IMAGE_IDS
   echo "warscan: entrada=$INPUT_DIR salida=$OUT_DIR proyecto=$PROJECT bases=$DB_TAG"
   rc=0
   docker compose up --abort-on-container-failure --remove-orphans report || rc=$?

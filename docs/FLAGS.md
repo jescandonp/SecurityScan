@@ -114,3 +114,10 @@ usarse. Se completa etapa por etapa.
 ## Dependency-Check 12.1.0
 
 - `dependency-check.sh --version` verificado sin red. Pendiente Fase 8: flags de análisis.
+
+## ReportLab 5.1.3 (Fase 5)
+
+- `SimpleDocTemplate(..., invariant=1)` y `multiBuild` (índice con números de página). Fuentes
+  estándar Helvetica (WinAnsi): los caracteres fuera de cp1252 se transliteran (`→` a `->`).
+- Los flujos salen como `/Filter [/ASCII85Decode /FlateDecode]` y sin salto de línea antes de
+  `endstream`; `canary-check` decodifica ese formato (antes solo leía Flate puro).

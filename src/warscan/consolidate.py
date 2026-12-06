@@ -12,7 +12,7 @@ import os
 import time
 from pathlib import Path
 
-from . import depagg, findings, overrides, paths, status
+from . import canonical, codefind, depagg, findings, overrides, paths, status, validate
 
 log = logging.getLogger("warscan.consolidate")
 
@@ -69,11 +69,31 @@ def run() -> int:
     for p in problems:
         log.error("salida ilegible: %s", p)
 
+    # Fase 5: hallazgos de código, modelo canónico y validación de esquema.
+    code_items, checklist = codefind.build(work)
+    mnt = codefind.maintainability(work)
+    findings.write(work, "code", code_items + ([mnt] if mnt else []))
+    try:
+        doc = canonical.build(work, paths.db(), project, ov_file, checklist)
+    except canonical.ManualError as exc:
+        log.error("hallazgos manuales inválidos: %s", exc)
+        status.write("consolidate", status.FALLO, started=t0,
+                     details={"error": f"overrides de {project}: {exc}", "uso": True})
+        return 0
+    schema_errors = validate.findings_errors(doc)
+    (work / "findings.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                                        encoding="utf-8")
+    for e in schema_errors:
+        log.error("findings.json no cumple el esquema: %s", e)
+        problems.append(f"esquema: {e}")
+
     deps_state = status.read_all().get("deps", {}).get("resultado")
     details = {"resumen": summary, "overrides": {**ov_summary,
                                                   "archivo": ov_file.name if ov_file else None,
                                                   "proyecto": project},
-               "estado_deps": deps_state, "salidas_ilegibles": problems}
+               "estado_deps": deps_state, "salidas_ilegibles": problems,
+               "hallazgos": doc["resumen"]["hallazgos"], "por_severidad": doc["resumen"]["por_severidad"],
+               "verificacion_manual": [c["id"] for c in doc["verificacion_manual"]]}
     result = status.FALLO if problems else status.OK
     if problems:
         details["error"] = f"{len(problems)} salidas de herramientas ilegibles"

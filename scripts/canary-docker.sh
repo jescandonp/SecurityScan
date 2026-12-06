@@ -60,7 +60,7 @@ docker compose run --rm --no-deps -T report canary-check >/dev/null 2>&1
 rc=0; docker compose --profile gate run --rm -T gate || rc=$?
 docker compose rm -f -s >/dev/null 2>&1 || true
 docker run --rm --network none --group-add "$OUT_GID" -v "$tmp/out2:/out:ro" --entrypoint python \
-  "${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.5.0}" -c '
+  "${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.6.0}" -c '
 import json; s=json.load(open("/out/estado/canary-check.json")); print(json.dumps(s["detalles"], indent=1))'
 for f in fuga-texto.txt fuga-utf16.bin fuga.xlsx fuga-jwt.txt fuga-pem.txt; do
   [ ! -e "$tmp/out2/$f" ] || { echo "FALLO: $f no fue borrado"; exit 1; }

@@ -95,7 +95,13 @@ def test_fase4_stages(env):
     assert war_inv["versiones"]["xlsx"] == "0.18.5"
     assert list((work / "front_synth").glob("*/package-lock.json"))
 
-    cli.main(["report", "canary-check"])
+    cli.main(["consolidate", "report", "canary-check"])
+    assert _st(work, "consolidate")["resultado"] == "ok", _st(work, "consolidate")
+    rep = _st(work, "report")
+    assert rep["resultado"] == "ok", rep
+    names = rep["detalles"]["informes"]
+    assert {"findings.json", "findings.sarif"} <= set(names)
+    assert {n.rsplit(".", 1)[1] for n in names} == {"json", "sarif", "xlsx", "html", "pdf", "md"}
     for p in out.rglob("*"):
         if p.is_file():
             data = p.read_bytes()
