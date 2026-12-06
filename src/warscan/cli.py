@@ -7,6 +7,7 @@ Las herramientas de diagnóstico (`version`, `netcheck`, `check-compose`) sí de
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import socket
@@ -26,7 +27,7 @@ PIPELINE_STAGES = (
 def _pending(stage: str) -> int:
     t0 = time.time()
     log = logfilter.setup(stage)
-    log.info("etapa no implementada todavía (Fase 0); se registra como pendiente")
+    log.info("etapa no implementada todavía; se registra como pendiente")
     status.write(stage, status.PENDIENTE, started=t0,
                  details={"nota": "no implementada en esta versión"})
     return 0
@@ -44,8 +45,21 @@ def _run_init() -> int:
     return 0
 
 
+def _prepare() -> int:
+    from . import prepare
+
+    logfilter.setup("prepare")
+    t0 = time.time()
+    try:
+        return prepare.run()
+    except Exception as exc:  # noqa: BLE001 - fallo propio: se registra y gate decide
+        logging.getLogger("warscan.prepare").exception("prepare falló")
+        status.write("prepare", status.FALLO, started=t0, details={"error": type(exc).__name__})
+        return 0
+
+
 def _report() -> int:
-    """Fase 0: consolida estados y logs saneados en /out. Reportes completos en la Fase 5."""
+    """Provisional: publica estados, logs, stack y hallazgos saneados en /out. Reportes completos en la Fase 5."""
     t0 = time.time()
     registry = SecretRegistry.load(paths.registry_file())
     log = logfilter.setup("report", registry)
@@ -60,6 +74,20 @@ def _report() -> int:
         for ln in f.read_text(encoding="utf-8", errors="replace").splitlines():
             lines.append(sanitize_text(ln, registry))
     (out / "run.log").write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    publicados = 0
+    for name in ("manifest.json", "stack.json", "eol.json"):
+        src = paths.work() / name
+        if src.is_file():
+            (out / name).write_text(sanitize_text(src.read_text(encoding="utf-8"), registry),
+                                    encoding="utf-8")
+            publicados += 1
+    fdir = paths.work() / "findings"
+    if fdir.is_dir():
+        (out / "hallazgos").mkdir(exist_ok=True)
+        for f in sorted(fdir.glob("*.json")):
+            (out / "hallazgos" / f.name).write_text(
+                sanitize_text(f.read_text(encoding="utf-8"), registry), encoding="utf-8")
+            publicados += 1
     rows = ["| Etapa | Resultado | Duración (s) |", "|---|---|---|"]
     for name in PIPELINE_STAGES:
         st = states.get(name)
@@ -67,12 +95,13 @@ def _report() -> int:
             rows.append(f"| {name} | {st['resultado']} | {st.get('duracion_s', '')} |")
     resumen = (
         f"# warscan {__version__}: resumen de etapas\n\n"
-        "Material CONFIDENCIAL. Esta versión (Fase 0) solo valida la cadena de contenedores, "
-        "el enmascarador y la prueba de canarios; las etapas de análisis están pendientes.\n\n"
+        "Material CONFIDENCIAL. Versión en construcción: `prepare` (ingesta, desempaquetado, "
+        "stack y fin de soporte) está implementada; las demás etapas de análisis están "
+        "pendientes.\n\n"
         + "\n".join(rows) + "\n"
     )
     (out / "resumen.md").write_text(resumen, encoding="utf-8")
-    status.write("report", status.OK, started=t0, details={"archivos": 3})
+    status.write("report", status.OK, started=t0, details={"archivos": 3 + publicados})
     # copia el propio estado de report
     shutil.copyfile(paths.status_dir() / "report.json", out / "estado" / "report.json")
     log.info("resumen escrito en /out (%d etapas)", len(states))
@@ -160,6 +189,7 @@ def _check_compose() -> int:
 
 COMMANDS = {
     "run-init": _run_init,
+    "prepare": _prepare,
     "report": _report,
     "canary-check": _canary_check,
     "gate": _gate,

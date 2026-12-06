@@ -38,3 +38,9 @@ def test_run_init_clears_previous_run(tmp_path, monkeypatch):
         f.write_text("{}")
     assert cli.main(["run-init"]) == 0
     assert not any(p.is_file() for p in tmp_path.rglob("*"))
+
+
+def test_usage_error_from_stage_is_2():
+    s = {"canary-check": st("ok"), "prepare": {"resultado": "fallo", "obligatoria": True,
+                                               "detalles": {"uso": True}}}
+    assert decide(s)[0] == 2
