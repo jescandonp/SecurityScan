@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.8.0 (Fase 7, 6-dic-2026)
+
+- `warscan.sh bundle` y `load` (también `warscan.ps1 load`): paquete para equipos sin internet con
+  imágenes, bases, compose y `SHA256SUMS`; en destino se verifican hashes e IDs de imagen.
+- `scan` se niega a correr si una imagen no coincide con `images.lock` (AC-T8).
+- Salidas de Gitleaks y Retire.js ordenadas: dos corridas iguales dan el mismo `findings.json`
+  salvo metadatos (AC-T3, `scripts/check-determinism.sh`).
+
 ## 0.7.0 (Fase 6, 6-dic-2026)
 
 - Etapa `diff` y `--baseline <findings.json>` en `warscan.sh` / `warscan.ps1`: nuevos, resueltos,

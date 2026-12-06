@@ -36,6 +36,25 @@ En Windows: `.\warscan.ps1 scan C:\entregas\X -Out .\out -Project X`.
 | 4 | Falló una etapa opcional | 5.ª |
 | 0 | Correcto | — |
 
+## Equipo sin internet (paquete)
+
+En la máquina de construcción (con las imágenes y `warscan-db` ya hechas):
+
+```sh
+./warscan.sh bundle --out ./paquete            # WARSCAN_BUNDLE_ZIP=gz si el destino es Windows
+```
+
+Deja `warscan-<ver>-images.tar.*`, `warscan-db-<fecha>.tar.*`, `warscan-<ver>-compose.tar.gz` y
+`SHA256SUMS`. En el destino, con solo Docker:
+
+```sh
+tar -xzf warscan-<ver>-compose.tar.gz && cd warscan && cp .env.example .env
+./warscan.sh load ../paquete      # verifica SHA256SUMS, carga y compara con images.lock
+./warscan.sh doctor
+```
+
+`scan` se niega a correr si alguna imagen no coincide con `images.lock` (AC-T8).
+
 ## Arquitectura
 
 | Imagen | Contenido |

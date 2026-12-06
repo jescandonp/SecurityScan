@@ -62,6 +62,9 @@ Estado: **D** = decidido por el propietario, **P** = propuesta del constructor, 
 | S-59 | Clave de comparación | DEP por librería (su número DEP-nn cambia entre corridas); el resto por ID descriptivo. CVE por (CVE, librería): nuevo sobre la misma librería y versión = «actualización de la base»; si la versión cambió = cambio de código. | P |
 | S-60 | Supresiones | En `overrides/<PROYECTO>.yaml` bajo `suppress:` con id, huella o CVE, `reason` y `expires` obligatorios. Solo afectan a la compuerta; el informe sigue mostrando el hallazgo. Un hallazgo DEP queda suprimido si TODOS sus CVE lo están. | P |
 | S-61 | Versiones con forma de IP | El saneador enmascara versiones de 4 números (p. ej. ojdbc 19.3.0.0) porque no se distinguen de una IP. Se mantiene por prudencia; el diff sanea ambos lados para compararlos igual. | P |
+| S-62 | Formato del paquete | `docker save` comprimido con zstd si está instalado, si no gzip (`WARSCAN_BUNDLE_ZIP=gz` lo fuerza; Windows solo carga .gz sin herramientas extra). El `images.lock` del paquete solo trae la versión empaquetada y la imagen de bases. | P |
+| S-63 | Verificación antes de analizar | `scan` compara las 4 imágenes de la versión con `images.lock` y se niega a correr (código 2) si alguna no coincide. `doctor` además revisa herramientas, red y compose. | P |
+| S-64 | Determinismo | Las salidas de Gitleaks y Retire.js se ordenan; `findings.json` de dos corridas iguales solo difiere en `run_meta.generado` y duraciones (`scripts/check-determinism.sh`). | P |
 | S-25 | Versión de Angular | Se lee de `main*.js` (constructor `Version("x.y.z")` junto a la cadena `ng-version`). Si no se encuentra, «desconocida». El inventario completo del front es de la Fase 4. | P |
 | S-16 | Uso interno | Semgrep CE + reglas comunitarias; `warscan-sast` solo en registro privado. | D (5-dic-2026) |
 | S-17 | Entrada | Fuente + WAR del mismo commit, sin compilar. | D (5-dic-2026) |

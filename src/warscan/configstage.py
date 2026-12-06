@@ -167,6 +167,8 @@ def gitleaks(root: Path) -> tuple[list[dict], str | None]:
         rows.append({"archivo": rel.as_posix(), "tipo": f"gitleaks:{f.get('RuleID', '?')}",
                      "clave": "-", "valor": "<redactado>", "longitud": None,
                      "linea": f.get("StartLine")})
+    # Gitleaks recorre en paralelo: se ordena para que dos corridas den lo mismo (AC-T3).
+    rows.sort(key=lambda r: (r["archivo"], r["linea"] or 0, r["tipo"]))
     return rows, None
 
 
