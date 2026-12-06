@@ -1,0 +1,107 @@
+#!/bin/sh
+# warscan (Linux / WSL). Único requisito en el host: Docker con el plugin compose.
+#
+#   ./warscan.sh scan <entrada> [--out DIR] [--project NOMBRE]
+#   ./warscan.sh doctor        versiones, IDs de imagen vs images.lock, red y compose
+#   ./warscan.sh db-info       manifiesto de la imagen de bases en uso
+#   ./warscan.sh clean         borra los volúmenes work y db (pide confirmación)
+#
+# Códigos de salida (spec v2 §5.5): 5 confidencialidad · 3 etapa obligatoria · 2 uso
+# · 1 umbral · 4 etapa opcional · 0 correcto.
+set -eu
+HERE=$(cd "$(dirname "$0")" && pwd)
+cd "$HERE"
+[ -f .env ] || { echo "warscan: falta .env (copie .env.example)" >&2; exit 2; }
+# shellcheck disable=SC1091
+set -a; . ./.env; set +a
+REGISTRY=${REGISTRY:-local}
+WARSCAN_VERSION=${WARSCAN_VERSION:-0.1.0}
+CORE="$REGISTRY/warscan-core:$WARSCAN_VERSION"
+
+die() { echo "warscan: $*" >&2; exit 2; }
+
+compose_ok() {
+  docker compose version >/dev/null 2>&1 || die "Docker Compose v2 no disponible"
+  docker compose up --help 2>/dev/null | grep -q -- '--abort-on-container-failure' \
+    || die "su Docker Compose no soporta --abort-on-container-failure; actualice a >= 2.30"
+}
+
+cmd_scan() {
+  [ $# -ge 1 ] || die "uso: warscan.sh scan <entrada> [--out DIR] [--project NOMBRE]"
+  input=$1; shift
+  out="./out"; project="default"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --out) out=$2; shift 2 ;;
+      --project) project=$2; shift 2 ;;
+      *) die "opción desconocida: $1" ;;
+    esac
+  done
+  [ -e "$input" ] || die "no existe la entrada: $input"
+  compose_ok
+  INPUT_DIR=$(cd "$(dirname "$input")" && pwd)/$(basename "$input")
+  [ -d "$INPUT_DIR" ] || INPUT_DIR=$(dirname "$INPUT_DIR")   # un archivo: se monta su carpeta
+  mkdir -p "$out"
+  chmod 2770 "$out" 2>/dev/null || true                         # grupo con escritura, sin "otros"
+  OUT_DIR=$(cd "$out" && pwd)
+  OUT_GID=$(stat -c %g "$OUT_DIR" 2>/dev/null || echo 10001)
+  PROJECT=$project
+  export INPUT_DIR OUT_DIR OUT_GID PROJECT
+  echo "warscan: entrada=$INPUT_DIR salida=$OUT_DIR proyecto=$PROJECT bases=$DB_TAG"
+  rc=0
+  docker compose up --abort-on-container-failure --remove-orphans report || rc=$?
+  # Cualquier contenedor con código distinto de 0 es un fallo de infraestructura.
+  failed=$(docker compose ps -a --format '{{.Service}} {{.ExitCode}}' | awk '$2 != 0 {print $1}')
+  docker compose rm -f -s >/dev/null 2>&1 || true
+  if [ "$rc" -ne 0 ] || [ -n "$failed" ]; then
+    echo "warscan: fallo de infraestructura en: ${failed:-compose}" >&2
+    exit 3
+  fi
+  docker compose --profile gate run --rm gate
+}
+
+cmd_doctor() {
+  compose_ok
+  bad=0
+  echo "== Docker: $(docker version -f '{{.Server.Version}}') · Compose: $(docker compose version --short)"
+  echo "== Imágenes vs images.lock"
+  if [ ! -f images.lock ]; then echo "  [XX] falta images.lock"; bad=1; else
+    while read -r ref id; do
+      [ -n "$ref" ] || continue
+      have=$(docker image inspect -f '{{.Id}}' "$ref" 2>/dev/null || echo "ausente")
+      if [ "$have" = "$id" ]; then echo "  [OK] $ref"
+      else echo "  [XX] $ref: esperado $id, encontrado $have"; bad=1; fi
+    done < images.lock
+  fi
+  echo "== Versiones de herramientas dentro de cada imagen (sin red)"
+  for img in core deps jvm sast; do
+    docker run --rm --network none "$REGISTRY/warscan-$img:$WARSCAN_VERSION" version || bad=1
+  done
+  echo "== Aislamiento de red"
+  docker run --rm --network none "$CORE" netcheck || bad=1
+  echo "== compose.yaml efectivo"
+  INPUT_DIR=${INPUT_DIR:-/nonexistent} OUT_DIR=${OUT_DIR:-/nonexistent} \
+    docker compose --profile gate config --format json \
+    | docker run --rm -i --network none "$CORE" check-compose || bad=1
+  if [ "$bad" -ne 0 ]; then echo "doctor: HAY PROBLEMAS; no ejecute análisis" >&2; exit 2; fi
+  echo "doctor: todo en verde"
+}
+
+cmd_dbinfo() {
+  docker run --rm --network none "$REGISTRY/warscan-db:$DB_TAG"
+}
+
+cmd_clean() {
+  printf "Esto borra los volúmenes work y db de warscan (material confidencial). ¿Continuar? [s/N] "
+  read -r ans
+  case "$ans" in s|S|si|sí|SI) docker compose --profile gate down -v --remove-orphans ;; *) echo "cancelado" ;; esac
+}
+
+sub=${1:-}; [ $# -gt 0 ] && shift
+case "$sub" in
+  scan) cmd_scan "$@" ;;
+  doctor) cmd_doctor ;;
+  db-info) cmd_dbinfo ;;
+  clean) cmd_clean ;;
+  *) sed -n '2,11p' "$0"; exit 2 ;;
+esac

@@ -1,0 +1,98 @@
+# warscan (Windows, Docker Desktop + WSL2). Equivalente de warscan.sh.
+#
+#   .\warscan.ps1 scan <entrada> [-Out DIR] [-Project NOMBRE]
+#   .\warscan.ps1 doctor | db-info | clean
+#
+# Códigos de salida (spec v2 §5.5): 5 confidencialidad · 3 etapa obligatoria · 2 uso
+# · 1 umbral · 4 etapa opcional · 0 correcto.
+# NOTA Fase 0: este script no se ha ejecutado aún en Windows (pendiente de AC-T6 en Fase 7).
+[CmdletBinding()]
+param(
+  [Parameter(Position = 0)][string]$Command,
+  [Parameter(Position = 1)][string]$InputPath,
+  [string]$Out = ".\out",
+  [string]$Project = "default"
+)
+$ErrorActionPreference = "Stop"
+Set-Location $PSScriptRoot
+
+function Fail([string]$msg) { Write-Error "warscan: $msg"; exit 2 }
+
+if (-not (Test-Path .env)) { Fail "falta .env (copie .env.example)" }
+Get-Content .env | Where-Object { $_ -match '^\s*[^#].*=' } | ForEach-Object {
+  $k, $v = $_ -split '=', 2
+  Set-Item -Path "Env:$($k.Trim())" -Value $v.Trim()
+}
+if (-not $env:REGISTRY) { $env:REGISTRY = "local" }
+if (-not $env:WARSCAN_VERSION) { $env:WARSCAN_VERSION = "0.1.0" }
+$Core = "$($env:REGISTRY)/warscan-core:$($env:WARSCAN_VERSION)"
+
+function Test-Compose {
+  docker compose version *> $null
+  if ($LASTEXITCODE -ne 0) { Fail "Docker Compose v2 no disponible" }
+  $help = docker compose up --help 2>$null | Out-String
+  if ($help -notmatch '--abort-on-container-failure') {
+    Fail "su Docker Compose no soporta --abort-on-container-failure; actualice a >= 2.30"
+  }
+}
+
+function Invoke-Scan {
+  if (-not $InputPath) { Fail "uso: warscan.ps1 scan <entrada> [-Out DIR] [-Project NOMBRE]" }
+  if (-not (Test-Path $InputPath)) { Fail "no existe la entrada: $InputPath" }
+  Test-Compose
+  $item = Get-Item (Resolve-Path $InputPath)
+  $env:INPUT_DIR = if ($item.PSIsContainer) { $item.FullName } else { $item.DirectoryName }
+  $env:OUT_DIR = (New-Item -Force -ItemType Directory $Out).FullName
+  $env:OUT_GID = "10001"   # Docker Desktop no aplica permisos POSIX a los bind mounts
+  $env:PROJECT = $Project
+  Write-Host "warscan: entrada=$($env:INPUT_DIR) salida=$($env:OUT_DIR) proyecto=$Project bases=$($env:DB_TAG)"
+  docker compose up --abort-on-container-failure --remove-orphans report
+  $rc = $LASTEXITCODE
+  $failed = docker compose ps -a --format '{{.Service}} {{.ExitCode}}' |
+    Where-Object { ($_ -split ' ')[1] -ne '0' } | ForEach-Object { ($_ -split ' ')[0] }
+  docker compose rm -f -s *> $null
+  if ($rc -ne 0 -or $failed) { Write-Error "warscan: fallo de infraestructura en: $failed"; exit 3 }
+  docker compose --profile gate run --rm gate
+  exit $LASTEXITCODE
+}
+
+function Invoke-Doctor {
+  Test-Compose
+  $bad = $false
+  Write-Host "== Imágenes vs images.lock"
+  if (-not (Test-Path images.lock)) { Write-Host "  [XX] falta images.lock"; $bad = $true }
+  else {
+    foreach ($line in Get-Content images.lock) {
+      if (-not $line.Trim()) { continue }
+      $ref, $id = $line -split ' ', 2
+      $have = docker image inspect -f '{{.Id}}' $ref 2>$null
+      if ($have -eq $id) { Write-Host "  [OK] $ref" }
+      else { Write-Host "  [XX] $ref`: esperado $id, encontrado $have"; $bad = $true }
+    }
+  }
+  Write-Host "== Versiones de herramientas (sin red)"
+  foreach ($img in "core", "deps", "jvm", "sast") {
+    docker run --rm --network none "$($env:REGISTRY)/warscan-$img`:$($env:WARSCAN_VERSION)" version
+    if ($LASTEXITCODE -ne 0) { $bad = $true }
+  }
+  Write-Host "== Aislamiento de red"
+  docker run --rm --network none $Core netcheck
+  if ($LASTEXITCODE -ne 0) { $bad = $true }
+  Write-Host "== compose.yaml efectivo"
+  $env:INPUT_DIR = "C:\nonexistent"; $env:OUT_DIR = "C:\nonexistent"
+  docker compose --profile gate config --format json | docker run --rm -i --network none $Core check-compose
+  if ($LASTEXITCODE -ne 0) { $bad = $true }
+  if ($bad) { Write-Error "doctor: HAY PROBLEMAS; no ejecute análisis"; exit 2 }
+  Write-Host "doctor: todo en verde"
+}
+
+switch ($Command) {
+  "scan" { Invoke-Scan }
+  "doctor" { Invoke-Doctor }
+  "db-info" { docker run --rm --network none "$($env:REGISTRY)/warscan-db:$($env:DB_TAG)"; exit $LASTEXITCODE }
+  "clean" {
+    $a = Read-Host "Esto borra los volúmenes work y db de warscan (material confidencial). ¿Continuar? [s/N]"
+    if ($a -match '^(s|si|sí)$') { docker compose --profile gate down -v --remove-orphans } else { "cancelado" }
+  }
+  default { Get-Content $PSCommandPath -TotalCount 7 | Select-Object -Skip 1; exit 2 }
+}

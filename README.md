@@ -1,1 +1,79 @@
-# SecurityScan
+# warscan
+
+Escáner estático de seguridad para entregas **WAR y código fuente** (Spring Boot / Angular),
+100 % en Docker y sin red durante el análisis. **Herramienta de uso interno del equipo.**
+
+Especificación: `Alcance_y_Especificacion_Escaner_WAR_v2.md` v2.2 (5-dic-2026).
+Estado: **Fase 0** (esqueleto y cadena de suministro). Las etapas de análisis aún no existen:
+una corrida hoy valida la cadena de contenedores, el enmascarador y la prueba de canarios.
+
+## Requisitos del equipo
+
+Solo Docker (Linux, o Windows con Docker Desktop + WSL2) con Compose v2 ≥ 2.30.
+Mínimo 4 vCPU, 16 GB RAM, 30 GB libres. En Windows, `.wslconfig` con `memory=12GB` o más.
+
+## Uso
+
+```sh
+cp .env.example .env          # ajustar DB_TAG a la imagen de bases disponible
+./warscan.sh doctor           # versiones, IDs de imagen, aislamiento de red, compose
+./warscan.sh scan /ruta/entrega --out ./out --project SICobertura
+./warscan.sh db-info          # fechas y hashes de las bases en uso
+./warscan.sh clean            # borra el material confidencial (volúmenes work y db)
+```
+
+En Windows: `.\warscan.ps1 scan C:\entregas\X -Out .\out -Project X`.
+
+### Códigos de salida
+
+| Código | Significado | Precedencia |
+|---|---|---|
+| 5 | Violación de confidencialidad (valor sensible en la salida, red) | 1.ª |
+| 3 | Falló una etapa obligatoria o la infraestructura | 2.ª |
+| 2 | Error de uso / configuración | 3.ª |
+| 1 | Se incumple un umbral (Fase 6) | 4.ª |
+| 4 | Falló una etapa opcional | 5.ª |
+| 0 | Correcto | — |
+
+## Arquitectura
+
+| Imagen | Contenido |
+|---|---|
+| `warscan-core` | Orquestador Python, enmascarador, `canary-check`, `gate`, Gitleaks 8.30.0, openpyxl |
+| `warscan-deps` | Trivy 0.77.0, Grype 0.122.1, Syft 1.57.2 |
+| `warscan-jvm` | Temurin JDK 21.0.13+9 (jdeps), SpotBugs 4.10.5 + FSB 1.14.0, Vineflower 1.12.0, PMD 7.30.0, Dependency-Check 12.1.0 (opcional) |
+| `warscan-sast` | Semgrep CE 1.188.0, Node 24.23.0, Retire.js 6.1.2. **Solo registro privado.** |
+| `warscan-db:<AAAA-MM-DD>` | Trivy DB + Java DB, Grype DB, firmas Retire.js, snapshot endoflife.date, `db-manifest.json` |
+
+Reglas de diseño (spec v2 §7.1): todas parten de la misma base fijada por digest; ninguna
+imagen de terceros se ejecuta; todo servicio corre con `network_mode: none`, usuario 10001,
+raíz de solo lectura, sin capacidades y `no-new-privileges`; la entrega se monta solo lectura
+en `/input` y el material desempaquetado vive en el volumen `work`.
+
+## Cadena de suministro
+
+`versions.lock` fija versión, URL y SHA-256 de cada herramienta. `docker/fetch_verify.py`
+descarga, verifica el hash y, cuando el proyecto publica firma (Trivy, Grype, Syft), verifica
+la firma keyless del archivo de checksums con cosign 3.0.3 contra la identidad exacta del flujo
+de publicación y un `trusted_root.json` de Sigstore fijado por hash. Las dependencias Python se
+instalan con `pip --require-hashes` y Retire.js con `npm ci --ignore-scripts` sobre un lockfile
+con integridad sha512.
+
+## Construcción
+
+```sh
+scripts/build.sh all            # core, deps, jvm, sast → images.lock
+DB_DATE=2026-12-05 scripts/build.sh db   # única construcción que descarga bases
+scripts/build.sh db-vacia       # imagen de bases vacía, solo para pruebas de humo
+BUILD_CA=/ruta/bundle.pem NO_CACHE=1 scripts/build.sh all   # con proxy que inspecciona TLS
+```
+
+## Pruebas
+
+```sh
+python -m pytest                       # unitarias + prueba de canarios en Python
+scripts/canary-docker.sh               # prueba de canarios dentro de los contenedores
+```
+
+Documentación: `docs/FASE0.md` (resultados), `docs/SUPUESTOS.md` (decisiones), `docs/FLAGS.md`
+(flags validados contra cada versión fijada).

@@ -1,0 +1,128 @@
+# warscan: orquestación de etapas. Todo servicio corre SIN RED (network_mode: none).
+# Uso normal a través de warscan.sh / warscan.ps1. Variables en .env (ver .env.example).
+name: warscan
+
+x-hardening: &hardening
+  network_mode: none
+  read_only: true
+  user: "10001:10001"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=${TMP_SIZE:-2g},mode=1777"]
+  pids_limit: 512
+  # Grupo del directorio de salida del host (Linux): permite escribir en OUT_DIR sin root.
+  group_add: ["${OUT_GID:-10001}"]
+  mem_limit: ${STAGE_MEM_LIMIT:-4g}
+  environment:
+    GRYPE_DB_AUTO_UPDATE: "false"
+    GRYPE_DB_VALIDATE_AGE: "${GRYPE_DB_VALIDATE_AGE:-false}"
+    GRYPE_CHECK_FOR_APP_UPDATE: "false"
+    SYFT_CHECK_FOR_APP_UPDATE: "false"
+    SEMGREP_SEND_METRICS: "off"
+    SEMGREP_ENABLE_VERSION_CHECK: "0"
+    PARALLELISM: "${PARALLELISM:-2}"
+    PROJECT: "${PROJECT:-default}"
+
+x-work: &work_volumes
+  - work:/work
+  - type: volume
+    source: db
+    target: /db
+    read_only: true
+
+services:
+  seed-db:
+    # Copia la imagen de bases al volumen `db` solo si cambió su manifiesto. Sin red; único
+    # servicio con root (necesita fijar el dueño del volumen).
+    image: ${REGISTRY:-local}/warscan-db:${DB_TAG:?defina DB_TAG en .env}
+    network_mode: none
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["python", "-c"]
+    command:
+      - |
+        import filecmp, os, shutil
+        src, dst = "/db", "/seed"
+        m = "db-manifest.json"
+        if os.path.exists(os.path.join(dst, m)) and filecmp.cmp(os.path.join(src, m), os.path.join(dst, m), shallow=False):
+            print("seed-db: bases ya sembradas")
+        else:
+            for e in os.listdir(dst):
+                p = os.path.join(dst, e)
+                shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+            shutil.copytree(src, dst, dirs_exist_ok=True, symlinks=True)
+            for root, dirs, files in os.walk(dst):
+                for n in [root] + [os.path.join(root, f) for f in dirs + files]:
+                    os.lchown(n, 10001, 10001)
+            print("seed-db: bases sembradas")
+    volumes: ["db:/seed"]
+
+  prepare:            # ingest + unpack + stack
+    <<: *hardening
+    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.1.0}
+    command: ["run-init", "prepare"]
+    volumes:
+      - work:/work
+      - {type: volume, source: db, target: /db, read_only: true}
+      - {type: bind, source: "${INPUT_DIR:?defina INPUT_DIR}", target: /input, read_only: true}
+      - {type: bind, source: "${OVERRIDES_DIR:-./overrides}", target: /overrides, read_only: true}
+    depends_on: {seed-db: {condition: service_completed_successfully}}
+
+  deps:
+    <<: *hardening
+    image: ${REGISTRY:-local}/warscan-deps:${WARSCAN_VERSION:-0.1.0}
+    command: ["deps"]
+    volumes: *work_volumes
+    depends_on: {prepare: {condition: service_completed_successfully}}
+
+  bytecode:
+    <<: *hardening
+    image: ${REGISTRY:-local}/warscan-jvm:${WARSCAN_VERSION:-0.1.0}
+    command: ["bytecode", "decompile"]
+    mem_limit: ${JVM_MEM_LIMIT:-8g}
+    volumes: *work_volumes
+    depends_on: {prepare: {condition: service_completed_successfully}}
+
+  sast:
+    <<: *hardening
+    image: ${REGISTRY:-local}/warscan-sast:${WARSCAN_VERSION:-0.1.0}
+    command: ["sast", "frontend"]
+    volumes: *work_volumes
+    depends_on: {bytecode: {condition: service_completed_successfully}}
+
+  config:
+    <<: *hardening
+    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.1.0}
+    command: ["config", "secrets", "sql", "license"]
+    volumes: *work_volumes
+    depends_on: {deps: {condition: service_completed_successfully}}   # license usa el SBOM
+
+  report:
+    <<: *hardening
+    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.1.0}
+    command: ["consolidate", "report", "canary-check"]
+    volumes:
+      - work:/work
+      - {type: volume, source: db, target: /db, read_only: true}
+      - {type: bind, source: "${OVERRIDES_DIR:-./overrides}", target: /overrides, read_only: true}
+      - {type: bind, source: "${OUT_DIR:?defina OUT_DIR}", target: /out}
+    depends_on:
+      deps: {condition: service_completed_successfully}
+      sast: {condition: service_completed_successfully}
+      config: {condition: service_completed_successfully}
+
+  gate:
+    <<: *hardening
+    profiles: [gate]
+    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.1.0}
+    command: ["gate"]
+    volumes:
+      - {type: bind, source: "${OUT_DIR:?defina OUT_DIR}", target: /out, read_only: true}
+      - {type: bind, source: "${OVERRIDES_DIR:-./overrides}", target: /overrides, read_only: true}
+
+volumes:
+  work: {}
+  db: {}
