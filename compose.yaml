@@ -23,6 +23,9 @@ x-hardening: &hardening
     PARALLELISM: "${PARALLELISM:-2}"
     PROJECT: "${PROJECT:-default}"
     INPUT_ONLY: "${INPUT_ONLY:-}"
+    SPOTBUGS_HEAP_MB: "${SPOTBUGS_HEAP_MB:-3072}"
+    SAST_ENGINE: "${SAST_ENGINE:-semgrep}"
+    SAST_RULES_COMMUNITY: "${SAST_RULES_COMMUNITY:-on}"
 
 x-work: &work_volumes
   - work:/work
@@ -63,7 +66,7 @@ services:
 
   prepare:            # ingest + unpack + stack
     <<: *hardening
-    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.3.0}
+    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.4.0}
     command: ["run-init", "prepare"]
     volumes:
       - work:/work
@@ -74,36 +77,36 @@ services:
 
   deps:
     <<: *hardening
-    image: ${REGISTRY:-local}/warscan-deps:${WARSCAN_VERSION:-0.3.0}
+    image: ${REGISTRY:-local}/warscan-deps:${WARSCAN_VERSION:-0.4.0}
     command: ["deps"]
     volumes: *work_volumes
     depends_on: {prepare: {condition: service_completed_successfully}}
 
   bytecode:
     <<: *hardening
-    image: ${REGISTRY:-local}/warscan-jvm:${WARSCAN_VERSION:-0.3.0}
-    command: ["bytecode", "decompile"]
+    image: ${REGISTRY:-local}/warscan-jvm:${WARSCAN_VERSION:-0.4.0}
+    command: ["bytecode", "decompile", "pmd"]
     mem_limit: ${JVM_MEM_LIMIT:-8g}
     volumes: *work_volumes
     depends_on: {prepare: {condition: service_completed_successfully}}
 
   sast:
     <<: *hardening
-    image: ${REGISTRY:-local}/warscan-sast:${WARSCAN_VERSION:-0.3.0}
+    image: ${REGISTRY:-local}/warscan-sast:${WARSCAN_VERSION:-0.4.0}
     command: ["sast", "frontend"]
     volumes: *work_volumes
     depends_on: {bytecode: {condition: service_completed_successfully}}
 
   config:
     <<: *hardening
-    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.3.0}
+    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.4.0}
     command: ["config", "secrets", "sql", "license"]
     volumes: *work_volumes
     depends_on: {deps: {condition: service_completed_successfully}}   # license usa el SBOM
 
   report:
     <<: *hardening
-    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.3.0}
+    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.4.0}
     command: ["consolidate", "report", "canary-check"]
     volumes:
       - work:/work
@@ -118,7 +121,7 @@ services:
   gate:
     <<: *hardening
     profiles: [gate]
-    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.3.0}
+    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.4.0}
     command: ["gate"]
     volumes:
       - {type: bind, source: "${OUT_DIR:?defina OUT_DIR}", target: /out, read_only: true}

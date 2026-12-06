@@ -1,0 +1,28 @@
+rules:
+  - id: warscan-token-en-localstorage
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Token de sesión en localStorage: cualquier XSS lo puede leer. Preferir cookie HttpOnly
+      + Secure + SameSite o, como mínimo, sessionStorage con vida corta.
+    metadata: {category: security, warscan: FRT-TOKEN, cwe: "CWE-922"}
+    patterns:
+      - pattern-either:
+          - pattern: localStorage.setItem($K, $V)
+          - pattern: window.localStorage.setItem($K, $V)
+          - pattern: localStorage[$K] = $V
+          - pattern: localStorage.$P = $V
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: localStorage.setItem($K, $V)
+                  - pattern: window.localStorage.setItem($K, $V)
+                  - pattern: localStorage[$K] = $V
+              - metavariable-regex:
+                  metavariable: $K
+                  regex: (?i).*(token|jwt|auth|session|bearer|credential).*
+          - patterns:
+              - pattern: localStorage.$P = $V
+              - metavariable-regex:
+                  metavariable: $P
+                  regex: (?i).*(token|jwt|auth|session|bearer|credential).*

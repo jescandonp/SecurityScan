@@ -23,7 +23,7 @@ EMPTY = "<vacío>"
 # Patrones sensibles (v1.0 §5.4.1). Coincidencia por subcadena sobre la clave en minúsculas,
 # a propósito conservadora: "password", "passwd", "keystore" o "apiUrl" son sensibles.
 _SENSITIVE = re.compile(
-    r"pass|pwd|secret|token|key|credential|jwt|username|url|uri|private|salt|auth|api",
+    r"pass(?!ed)|pwd|secret|token|key|credential|jwt|username|url|(?<!sec)uri|private|salt|auth|api",
     re.IGNORECASE,
 )
 # Sufijos que vuelven NO sensible una clave (último segmento del nombre).
@@ -201,8 +201,10 @@ _PEM = re.compile(
 )
 _JWT = re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}")
 _AWS_KEY = re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")
-_JDBC_AT = re.compile(r"(jdbc:[a-z0-9]+(?::[a-z0-9]+)*:@)[^\s'\"<>;,]+", re.I)
-_URL = re.compile(r"\b([a-z][a-z0-9+.\-]*://)[^\s'\"<>]+", re.I)
+# Sin «\\»: dentro de JSON una URL termina antes de la comilla escapada (\\"), así que el
+# reemplazo no se come el escape y el JSON publicado sigue siendo válido.
+_JDBC_AT = re.compile(r"(jdbc:[a-z0-9]+(?::[a-z0-9]+)*:@)[^\s'\"<>;,\\]+", re.I)
+_URL = re.compile(r"\b([a-z][a-z0-9+.\-]*://)[^\s'\"<>\\]+", re.I)
 _IPV4 = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])")
 _IPV6 = re.compile(
     r"(?<![0-9A-Fa-f:])(?=[0-9A-Fa-f:]*[A-Fa-f])(?:[0-9A-Fa-f]{1,4}:){2,7}[0-9A-Fa-f]{1,4}"
@@ -224,11 +226,15 @@ def _assign_sub(m: re.Match) -> str:
     inner = raw[1:-1] if quoted else raw
     if inner.startswith("<") and inner.endswith(">"):
         return m.group(0)  # ya enmascarado
+    if not quoted and inner[:1] in "{[":
+        return m.group(0)  # abre un objeto/lista (JSON o YAML en línea): no es un valor
     if inner.startswith(("ref:", "${")) or "***" in inner:
         return m.group(0)
     masked = mask_value(inner)
     if quoted:
         masked = raw[0] + masked + raw[0]
+    elif m.group("k")[:1] == '"':
+        masked = f'"{masked}"'   # clave JSON con valor sin comillas: el resultado sigue siendo JSON
     return f"{m.group('k')}{m.group('sep')}{masked}"
 
 

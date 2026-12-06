@@ -1,0 +1,37 @@
+rules:
+  - id: warscan-tostring-credenciales
+    languages: [java]
+    severity: WARNING
+    message: >-
+      toString() incluye un campo de credenciales; termina en logs o mensajes de error.
+      Excluir el campo (o @ToString.Exclude con Lombok).
+    metadata: {category: security, warscan: COD-LOG, cwe: "CWE-532"}
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              class $C { ... $T $F; ... }
+          - pattern-inside: |
+              public String toString() { ... }
+          - pattern-either:
+              - pattern: this.$F
+              - pattern: $F
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^.*(password|passwd|contrasena|clave|secret|secreto|token|apikey|api_key|credential).*$
+      - patterns:
+          - pattern-inside: |
+              @$ANN
+              class $C { ... }
+          - metavariable-regex:
+              metavariable: $ANN
+              regex: ^(Data|ToString|lombok\.Data|lombok\.ToString)$
+          - pattern: $T $F;
+          - pattern-not: |
+              @ToString.Exclude
+              $T $F;
+          - pattern-not: |
+              @lombok.ToString.Exclude
+              $T $F;
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^.*(password|passwd|contrasena|clave|secret|secreto|token|apikey|api_key|credential).*$

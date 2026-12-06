@@ -1,0 +1,23 @@
+rules:
+  - id: warscan-correo-html-concatenado
+    languages: [java]
+    severity: WARNING
+    message: >-
+      Cuerpo HTML de correo armado por concatenación. Si incluye datos del usuario permite
+      inyectar HTML o enlaces; escapar los valores o usar una plantilla con escape automático.
+    metadata: {category: security, warscan: COD-MAIL, cwe: "CWE-79"}
+    pattern-either:
+      - patterns:
+          - pattern: $H.setText($A + $B, true)
+      - patterns:
+          - pattern: $H.setText($S, true)
+          - pattern-inside: |
+              $S = $A + $B;
+              ...
+      - patterns:
+          - pattern: $M.setContent($A + $B, "=~/text\/html/")
+      - patterns:
+          - pattern: $M.setContent($S, "=~/text\/html/")
+          - pattern-inside: |
+              $S = $A + $B;
+              ...

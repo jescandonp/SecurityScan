@@ -162,8 +162,14 @@ def test_g03_not_applied_when_driver_used_in_prod():
 
 def test_g04_only_with_jdeps_data():
     assert "G-04" not in _rows()[("jackson-databind", "CVE-2026-54512")].regla_ajuste
-    r = _rows(_ctx(unref={"com.fasterxml.jackson.core:jackson-databind"}))[("jackson-databind", "CVE-2026-54512")]
+    r = _rows(_ctx(unref={"app": {"com.fasterxml.jackson.core:jackson-databind"}}))[("jackson-databind", "CVE-2026-54512")]
     assert r.severity_adjusted == "media" and r.needs_confirmation and "G-04" in r.regla_ajuste
+    # otro WAR sí la referencia (o no tiene datos) → no aplica
+    t, _ = _hits()
+    rows = depagg.merge(t + [depagg.RawHit(**{**h.__dict__, "war": "otro"}) for h in t])
+    depagg.apply_rules(rows, Context({"app": STACK_WEBLOGIC, "otro": STACK_WEBLOGIC}, {},
+                                     {"app": {"com.fasterxml.jackson.core:jackson-databind"}}))
+    assert all("G-04" not in r.regla_ajuste for r in rows)
 
 
 def test_g05_eol_line_without_patch_core_framework_min_alta():

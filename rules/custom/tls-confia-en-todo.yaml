@@ -1,0 +1,38 @@
+rules:
+  - id: warscan-tls-trust-manager-permisivo
+    languages: [java]
+    severity: ERROR
+    message: >-
+      TrustManager que no valida certificados: cualquier servidor puede suplantar al destino.
+      Usar el almacén de confianza por defecto o uno propio con la CA esperada.
+    metadata: {category: security, warscan: COD-TLS, cwe: "CWE-295"}
+    pattern-either:
+      - pattern: |
+          class $C implements X509TrustManager { ... void checkServerTrusted(...) {} ... }
+      - pattern: |
+          new X509TrustManager() { ... void checkServerTrusted(...) {} ... }
+      - pattern: |
+          class $C extends X509ExtendedTrustManager { ... void checkServerTrusted(...) {} ... }
+      - pattern: new TrustAllStrategy()
+      - pattern: TrustAllStrategy.INSTANCE
+      - pattern: $B.loadTrustMaterial($KS, ($A, $T) -> true)
+      - pattern: InsecureTrustManagerFactory.INSTANCE
+  - id: warscan-tls-hostname-verifier-permisivo
+    languages: [java]
+    severity: ERROR
+    message: >-
+      HostnameVerifier que acepta cualquier nombre: anula la verificación del servidor en TLS.
+    metadata: {category: security, warscan: COD-TLS, cwe: "CWE-297"}
+    pattern-either:
+      - pattern: |
+          class $C implements HostnameVerifier { ... boolean verify(...) { return true; } ... }
+      - pattern: |
+          new HostnameVerifier() { ... boolean verify(...) { return true; } ... }
+      - pattern: (String $H, SSLSession $S) -> true
+      - pattern: $X.setHostnameVerifier(($H, $S) -> true)
+      - pattern: $X.setSSLHostnameVerifier(($H, $S) -> true)
+      - pattern: $X.setDefaultHostnameVerifier(($H, $S) -> true)
+      - pattern: $X.hostnameVerifier(($H, $S) -> true)
+      - pattern: NoopHostnameVerifier.INSTANCE
+      - pattern: new NoopHostnameVerifier()
+      - pattern: SSLConnectionSocketFactory.ALLOW_ALL_HOSTNAME_VERIFIER

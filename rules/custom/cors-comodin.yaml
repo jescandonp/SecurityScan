@@ -1,0 +1,24 @@
+rules:
+  - id: warscan-cors-comodin
+    languages: [java]
+    severity: WARNING
+    message: >-
+      CORS permite cualquier origen ("*"). Restringir a los orígenes conocidos del front
+      (cubre el detector de CORS de Find Security Bugs que falla con NullPointerException).
+    metadata: {category: security, warscan: CFG-CORS, cwe: "CWE-942"}
+    pattern-either:
+      # @CrossOrigin sin orígenes (Spring permite todos) o con "*"; también como lo escribe Vineflower
+      - pattern-regex: '@CrossOrigin\s*(\(\s*\))?\s*\n'
+      - pattern-regex: '@CrossOrigin\s*\(\s*((origins|value|originPatterns)\s*=\s*)?(\{\s*)?"\*"'
+      - pattern: $X.allowedOrigins(..., "*", ...)
+      - pattern: $X.allowedOriginPatterns(..., "*", ...)
+      - pattern: $X.addAllowedOrigin("*")
+      - pattern: $X.addAllowedOriginPattern("*")
+      - pattern: $X.setAllowedOrigins(java.util.Arrays.asList(..., "*", ...))
+      - pattern: $X.setAllowedOrigins(java.util.Collections.singletonList("*"))
+      - pattern: $X.setAllowedOrigins(java.util.List.of(..., "*", ...))
+      - pattern: $X.setAllowedOriginPatterns(java.util.Arrays.asList(..., "*", ...))
+      - pattern: $X.setAllowedOriginPatterns(java.util.Collections.singletonList("*"))
+      - pattern: $X.setAllowedOriginPatterns(java.util.List.of(..., "*", ...))
+      - pattern: $RESP.setHeader("Access-Control-Allow-Origin", "*")
+      - pattern: $RESP.addHeader("Access-Control-Allow-Origin", "*")

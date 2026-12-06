@@ -114,3 +114,33 @@ def test_registry_roundtrip(tmp_path):
     reg.save(f)
     assert oct(f.stat().st_mode & 0o777) == "0o600"
     assert SecretRegistry.load(f).values == {"valor-1234"}
+
+
+def test_sanitize_keeps_json_valid():
+    import json as _json
+    doc = {"security": 9, "security_por_tipo": {"SQL_INJECTION_JDBC": 1},
+           "datasource_url": 5, "apiKey": [1, 2], "token": True}
+    out = sanitize_text(_json.dumps(doc, indent=2))
+    back = _json.loads(out)                       # sigue siendo JSON válido
+    assert back["security"] == 9 and back["security_por_tipo"] == {"SQL_INJECTION_JDBC": 1}
+    assert back["datasource_url"] != 5 and back["token"] != True  # noqa: E712 - enmascarados
+
+
+def test_security_is_not_sensitive_but_uri_is():
+    from warscan.masking import is_sensitive_key
+    assert not is_sensitive_key("spring.security.filter.order")
+    assert is_sensitive_key("spring.security.user.password")
+    assert is_sensitive_key("app.redirect-uri")
+
+
+def test_passed_is_not_sensitive():
+    from warscan.masking import is_sensitive_key
+    assert not is_sensitive_key("SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE")
+    assert is_sensitive_key("db.pass") and is_sensitive_key("passedPassword")
+
+
+def test_url_inside_json_string_keeps_escape():
+    import json as _json
+    txt = _json.dumps({"mensaje": 'activar "http://apache.org/x/disallow" y "jdbc:oracle:thin:@h:1521/X"'})
+    back = _json.loads(sanitize_text(txt))
+    assert "apache.org" not in back["mensaje"] and "h:1521" not in back["mensaje"]

@@ -26,7 +26,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/opt/warscan/py \
     JAVA_HOME=/opt/warscan/jdk HOME=/tmp \
     PATH=/opt/warscan/jdk/bin:/opt/warscan/spotbugs/bin:/opt/warscan/pmd/bin:/opt/warscan/dependency-check/bin:$PATH \
     WARSCAN_IMAGE=warscan-jvm WARSCAN_TOOLS="jdk spotbugs pmd dependency-check findsecbugs vineflower" \
-    WARSCAN_FSB_JAR=/opt/warscan/lib/fsb.jar WARSCAN_VINEFLOWER_JAR=/opt/warscan/lib/vineflower.jar \
+    WARSCAN_FSB_JAR=/opt/warscan/lib/fsb.jar WARSCAN_PMD_RULESET=/opt/warscan/rules/pmd/warscan-pmd.xml WARSCAN_VINEFLOWER_JAR=/opt/warscan/lib/vineflower.jar \
     JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=/tmp"
 COPY --from=fetch /opt/warscan/jdk /opt/warscan/jdk
 COPY --from=fetch /opt/warscan/spotbugs /opt/warscan/spotbugs
@@ -35,6 +35,7 @@ COPY --from=fetch /opt/warscan/dependency-check /opt/warscan/dependency-check
 COPY --from=fetch /opt/warscan/lib /opt/warscan/lib
 COPY --from=fetch /opt/warscan/manifest/ /opt/warscan/manifest/
 COPY versions.lock /opt/warscan/versions.lock
+COPY rules/pmd /opt/warscan/rules/pmd
 COPY src/warscan /opt/warscan/py/warscan
 RUN groupadd -g 10001 scanner \
  && useradd -u 10001 -g 10001 -M -d /tmp -s /usr/sbin/nologin scanner \
