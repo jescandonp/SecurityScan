@@ -109,3 +109,16 @@ def fmt_list(values, limit: int = 8) -> str:
     if len(values) > limit:
         return ", ".join(values[:limit]) + f" y {len(values) - limit} más"
     return ", ".join(values)
+
+
+def diff_line(doc: dict) -> str:
+    """Una línea para el resumen ejecutivo: cambio frente a la corrida base."""
+    d = doc.get("diff")
+    if not d:
+        return "Sin corrida base para comparar (use --baseline con el findings.json anterior)."
+    t = d["totales"]
+    if d.get("sin_cambios"):
+        return f"Sin cambios frente a la versión {d['base'].get('version')}."
+    return (f"Frente a la versión {d['base'].get('version')}: {t['nuevos']} nuevos, {t['resueltos']} resueltos, "
+            f"{t['cambio_severidad']} con cambio de severidad; CVE: {t['cve_nuevos_por_codigo']} nuevos por código, "
+            f"{t['cve_nuevos_por_base']} por actualización de la base, {t['cve_resueltos']} resueltos.")

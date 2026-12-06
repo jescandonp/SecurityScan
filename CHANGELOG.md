@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.7.0 (Fase 6, 6-dic-2026)
+
+- Etapa `diff` y `--baseline <findings.json>` en `warscan.sh` / `warscan.ps1`: nuevos, resueltos,
+  persistentes, cambio de severidad, cambio de versión y CVE nuevos por código o por actualización
+  de la base (`diff.json`, `diff.md`, hoja `Diff`, línea en el resumen ejecutivo).
+- Comando `warscan.sh diff <base> <actual>` para comparar dos corridas ya hechas.
+- `gate`: política `gate:` en `warscan.yaml` (no_regression por defecto, fail_on alta/crítica,
+  KEV) y supresiones con vencimiento en el YAML del proyecto; código 1 si se incumple.
+- Huella de hallazgos estable entre releases (sin la versión del WAR).
+- Plantillas de CI para agentes propios (`ci/`).
+
 ## 0.6.0 (Fase 5, 6-dic-2026)
 
 - `consolidate`: hallazgos de código por familia (COD-01…09 de la referencia) desde SpotBugs y

@@ -108,3 +108,30 @@ manual:
 
 Si el `id` coincide con una referencia de la lista (p. ej. COD-02), ese punto sale de la lista.
 Un hallazgo manual inválido detiene la consolidación con error de uso (código 2).
+
+# Diff y compuerta (Fase 6)
+
+- `./warscan.sh scan <entrada> --baseline <corrida anterior>/findings.json`: agrega la etapa `diff`,
+  `diff.json`, `diff.md`, la hoja `Diff` del Excel y la línea «cambio frente a la versión anterior».
+- `./warscan.sh diff <base>/findings.json <actual>/findings.json --out DIR`: compara dos corridas ya hechas.
+
+Política en `overrides/warscan.yaml` (valores por defecto):
+
+```yaml
+gate:
+  mode: no_regression      # no_regression (solo nuevos) | absolute (todo) | off
+  fail_on: [critical, high]
+  fail_on_kev: true
+```
+
+Sin `--baseline`, `no_regression` no evalúa umbral (no hay «nuevos»). Supresiones en
+`overrides/<PROYECTO>.yaml`:
+
+```yaml
+suppress:
+  - id: COD-SQL-DINAMICO        # o fingerprint: <huella> o cve: CVE-…
+    reason: Consola retirada en el release 1.9.25
+    expires: 2027-03-31         # vencida → el hallazgo vuelve a contar
+```
+
+Plantillas de CI para agentes propios en `ci/`.
