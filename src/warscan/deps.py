@@ -72,6 +72,14 @@ def front_command(war_id: str, synth_dir: Path, work: Path, trivy_cache: Path) -
             str(synth_dir)]
 
 
+def src_command(sid: str, src_dir: Path, work: Path, trivy_cache: Path) -> list[str]:
+    """Modo fuente: lockfiles reales (package-lock.json, yarn.lock...). Sin red; .git fuera."""
+    return ["trivy", "fs", "--cache-dir", str(trivy_cache), "--offline-scan", "--skip-db-update",
+            "--skip-java-db-update", "--disable-telemetry", "--skip-version-check", "--scanners", "vuln",
+            "--skip-dirs", "**/.git", "--format", "json",
+            "--output", str(work / "raw" / "trivy-src" / f"{sid}.json"), "-q", str(src_dir)]
+
+
 def _env(db: Path) -> dict[str, str]:
     env = dict(os.environ)
     env.update({
@@ -153,7 +161,7 @@ def run() -> int:
     wars = [r["war"] for r in json.loads(stack_file.read_text(encoding="utf-8"))]
     missing = [n for n, p in (("trivy-db", db / "trivy" / "db"), ("trivy-java-db", db / "trivy" / "java-db"),
                               ("grype-db", db / "grype")) if not p.is_dir()]
-    for d in ("sbom", "raw/trivy", "raw/grype", "raw/syft", "raw/trivy-front"):
+    for d in ("sbom", "raw/trivy", "raw/grype", "raw/syft", "raw/trivy-front", "raw/trivy-src"):
         shutil.rmtree(work / d, ignore_errors=True)
         (work / d).mkdir(parents=True, exist_ok=True)
     if not wars:
@@ -179,6 +187,10 @@ def run() -> int:
     if synth.is_dir() and "trivy-db" not in missing:
         for d in sorted(p for p in synth.iterdir() if p.is_dir()):
             runs.append(_run("trivy-front", front_command(d.name, d, work, tcache), d.name, work, env, reg))
+    src_root = work / "src"
+    if src_root.is_dir() and "trivy-db" not in missing and "trivy-java-db" not in missing:
+        for d in sorted(p for p in src_root.iterdir() if p.is_dir()):
+            runs.append(_run("trivy-src", src_command(d.name, d, work, tcache), d.name, work, env, reg))
     diff = inventory_diff(work, wars)
     (work / "raw" / "inventory_diff.json").write_text(
         json.dumps(diff, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")

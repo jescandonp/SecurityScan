@@ -61,7 +61,12 @@ WEBLOGIC_PROVIDED_GROUPS = (
     "org.apache.commons", "commons-", "antlr", "org.antlr", "javax.", "jakarta.",
     "org.hibernate.validator", "com.oracle.database", "org.codehaus.jackson",
 )
-TOOLS = ("trivy", "grype", "trivy-front")   # trivy-front: package-lock sintético del front (heurística)
+TOOLS = ("trivy", "grype", "trivy-front", "trivy-src")
+# trivy-front: package-lock sintético del front (heurística). trivy-src: lockfiles reales del fuente
+# (modo fuente); de ahí solo se toman paquetes que no son Maven/Gradle: las librerías Java salen
+# del WAR, que es lo que se despliega (y sin red Trivy no resuelve transitivas de Maven).
+FRONT_TOOLS = {"trivy-front", "trivy-src"}
+_JAVA_TYPES = {"pom", "gradle", "jar", "sbt", "gradle-lockfile"}
 RULE_NAMES = {
     "G-01": "ruta_no_cargada", "G-02": "servidor_prefiere_suya", "G-03": "solo_perfil_no_prod",
     "G-04": "no_referenciado", "G-05": "linea_eol_sin_parche", "G-06": "solo_grype",
@@ -443,7 +448,7 @@ def _fingerprint(library: str) -> str:
 
 
 def is_front(r: CveRow) -> bool:
-    return r.sources == ["trivy-front"]
+    return bool(r.sources) and set(r.sources) <= FRONT_TOOLS
 
 
 def build_front_findings(rows: list[CveRow]) -> list[Finding]:
@@ -458,17 +463,21 @@ def build_front_findings(rows: list[CveRow]) -> list[Finding]:
         raw = max(ORDER.get(r.severity_scanner, ORDER["baja"]) for r in rs)
         versions = sorted({r.version for r in rs}, key=_vkey)
         fixes = sorted({f for r in rs for f in r.fixed}, key=_vkey)
+        real = any("trivy-src" in r.sources for r in rs)
+        origin = ("package-lock del fuente" if real else "heurística front")
+        how = ("se tomó del package-lock.json del fuente entregado" if real else
+               "se dedujo del bundle compilado (inventario heurístico)")
         items.append(Finding(
             id=f"FRT-LIB-{lib}", category="FRT", severity_raw=NAMES[raw], severity_adjusted=NAMES[adj],
             title=f"{lib} {', '.join(versions)} en el front: {len(rs)} CVE",
-            description=(f"La versión de {lib} se dedujo del bundle compilado (inventario heurístico) y se "
+            description=(f"La versión de {lib} {how} y se "
                          f"cruzó con la base de Trivy sin red: {', '.join(sorted(r.cve for r in rs))}."),
             components=sorted({w for r in rs for w in r.wars}),
-            evidence=[{"war": w, "libreria": lib, "origen": "heurística front"} for w in
+            evidence=[{"war": w, "libreria": lib, "origen": origin} for w in
                       sorted({w for r in rs for w in r.wars})],
             recommendation=(f"Actualizar {lib} (corregido en {', '.join(fixes)})" if fixes else
                             f"Sin versión corregida publicada para {lib}; evaluar reemplazo."),
-            sources=["trivy-front"], needs_confirmation=True,
+            sources=sorted({t for r in rs for t in r.sources}, key=TOOLS.index), needs_confirmation=not real,
             adjust_reason="; ".join(sorted({g for r in rs for g in r.regla_ajuste})) or None,
             fingerprint=hashlib.sha256(f"FRT|{lib}".encode()).hexdigest()[:16],
             cves=sorted({r.cve for r in rs}), current_version=", ".join(versions),
@@ -539,7 +548,8 @@ def summarize(rows: list[CveRow]) -> dict:
         "fuentes": {"trivy": sum("trivy" in r.sources for r in rows),
                     "solo_grype": sum(r.sources == ["grype"] for r in rows),
                     "ambas": sum(r.sources == ["trivy", "grype"] for r in rows),
-                    "heuristica_front": sum(is_front(r) for r in rows)},
+                    "heuristica_front": sum(r.sources == ["trivy-front"] for r in rows),
+                    "fuente_lockfile": sum("trivy-src" in r.sources for r in rows)},
         "por_severidad_escaner": count("severity_scanner"),
         "por_severidad_ajustada": count("severity_adjusted"),
         "kev": sum(r.kev for r in rows),
@@ -549,14 +559,19 @@ def summarize(rows: list[CveRow]) -> dict:
 
 def load_hits(work: Path) -> tuple[list[RawHit], list[str]]:
     hits, problems = [], []
-    for tool, parser in (("trivy", parse_trivy), ("grype", parse_grype), ("trivy-front", parse_trivy)):
+    for tool, parser in (("trivy", parse_trivy), ("grype", parse_grype), ("trivy-front", parse_trivy),
+                         ("trivy-src", parse_trivy)):
         d = work / "raw" / tool
         for f in sorted(d.glob("*.json")) if d.is_dir() else []:
             try:
-                parsed = parser(json.loads(f.read_text(encoding="utf-8")), f.stem)
-                if tool == "trivy-front":
+                doc = json.loads(f.read_text(encoding="utf-8"))
+                if tool == "trivy-src":
+                    doc = {**doc, "Results": [r for r in doc.get("Results") or []
+                                              if (r.get("Type") or "").lower() not in _JAVA_TYPES]}
+                parsed = parser(doc, f.stem)
+                if tool in FRONT_TOOLS:
                     for h in parsed:
-                        h.tool = "trivy-front"
+                        h.tool = tool
                 hits.extend(parsed)
             except (ValueError, AttributeError, TypeError) as exc:
                 problems.append(f"{tool}/{f.name}: {type(exc).__name__}")

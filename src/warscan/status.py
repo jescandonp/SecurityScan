@@ -13,7 +13,7 @@ from . import __version__, paths
 OK, OMITIDA, FALLO, PENDIENTE, VIOLACION = "ok", "omitida", "fallo", "pendiente", "violacion"
 
 # Etapas obligatorias (un fallo → código 3) frente a opcionales (fallo → código 4).
-OPTIONAL_STAGES = frozenset({"dependency-check", "frontend", "license"})
+OPTIONAL_STAGES = frozenset({"dependency-check", "frontend", "license", "iac"})
 
 
 def write(stage: str, result: str, *, started: float, details: dict[str, Any] | None = None,

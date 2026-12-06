@@ -2,7 +2,8 @@
 
 - Reglas propias: /opt/warscan/rules/custom. Reglas comunitarias `java` fijadas por commit:
   /opt/warscan/rules/community/java (uso interno; la imagen no sale del registro privado).
-- Objetivo: /work/decomp (código descompilado de las clases propias).
+- Objetivo: el fuente entregado (/work/src/<id>/**/src/main/java) cuando existe; si no,
+  /work/decomp (código descompilado de las clases propias).
 - Nunca `--config auto` ni `p/...`: solo se aceptan rutas ABSOLUTAS a carpetas que existen.
   Ojo: Semgrep interpreta una ruta relativa que empieza por `r/` como regla del registro
   (descubierto en la Fase 3). Sin red cualquier intento de descarga falla y la etapa lo
@@ -20,7 +21,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from . import paths, status
+from . import paths, sources, status
 from .masking import SecretRegistry, sanitize_text
 
 log = logging.getLogger("warscan.sast")
@@ -45,7 +46,7 @@ def rule_dirs(rules: Path, community: bool) -> list[Path]:
     return dirs
 
 
-def semgrep_cmd(configs: list[Path], target: Path, out: Path) -> list[str]:
+def semgrep_cmd(configs: list[Path], target: Path | list[Path], out: Path) -> list[str]:
     cmd = ["semgrep", "scan", "--metrics=off", "--disable-version-check", "--no-git-ignore",
            "--oss-only", "--json", "--output", str(out), "-q",
            "--jobs", os.environ.get("PARALLELISM", "2"),
@@ -53,7 +54,8 @@ def semgrep_cmd(configs: list[Path], target: Path, out: Path) -> list[str]:
            "--max-memory", os.environ.get("SEMGREP_MAX_MEMORY_MB", "0")]
     for c in configs:
         cmd += ["--config", str(c)]
-    return cmd + [str(target)]
+    targets = target if isinstance(target, list) else [target]
+    return cmd + [str(t) for t in targets]
 
 
 def normalize_rule_id(check_id: str) -> str:
@@ -104,17 +106,22 @@ def run() -> int:
         log.error("%s", exc)
         status.write("sast", status.FALLO, started=t0, details={"error": str(exc), "uso": True})
         return 0
-    target = work / "decomp"
+    src_dirs = sources.java_dirs(work)
+    if src_dirs:
+        base, targets, objetivo = work / "src", [d for _, d in src_dirs], "fuente"
+    else:
+        base, objetivo = work / "decomp", "descompilado"
+        targets = [base]
     out = work / "raw" / "semgrep"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    if not target.is_dir() or not any(target.rglob("*.java")):
-        status.write("sast", status.OMITIDA, started=t0, details={"nota": "sin código descompilado"})
+    if not src_dirs and (not base.is_dir() or not any(base.rglob("*.java"))):
+        status.write("sast", status.OMITIDA, started=t0, details={"nota": "sin fuente ni código descompilado"})
         return 0
     report = out / "semgrep.json"
     t1 = time.time()
     try:
-        res = subprocess.run(semgrep_cmd(configs, target, report), capture_output=True, text=True,
+        res = subprocess.run(semgrep_cmd(configs, targets, report), capture_output=True, text=True,
                              timeout=TIMEOUT, env={**os.environ, "SEMGREP_SEND_METRICS": "off",
                                                    "SEMGREP_ENABLE_VERSION_CHECK": "0"})
         rc, err = res.returncode, res.stderr or ""
@@ -128,18 +135,21 @@ def run() -> int:
         log.error("%s; ver raw/semgrep/semgrep.log", msg)
         status.write("sast", status.FALLO, started=t0, details={"error": msg, "rc": rc})
         return 0
-    rows, errors, scanned = parse(json.loads(report.read_text(encoding="utf-8")), target)
+    rows, errors, scanned = parse(json.loads(report.read_text(encoding="utf-8")), base)
+    for r in rows:
+        r["origen"] = objetivo
     rule_errors = [e for e in errors if "rule" in (e["tipo"] or "").lower()]
     summary = {"resultados": len(rows), "archivos": scanned, "errores": len(errors),
                "por_regla": dict(Counter(r["regla"] for r in rows).most_common()),
                "por_war": dict(sorted(Counter(r["war"] for r in rows).items())),
-               "motor": "semgrep", "reglas_comunitarias": community,
+               "motor": "semgrep", "reglas_comunitarias": community, "objetivo": objetivo,
                "reglas": [str(c) for c in configs], "duracion_semgrep_s": round(time.time() - t1, 2)}
     (work / "semgrep_resultados.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n",
                                                   encoding="utf-8")
     (work / "semgrep_resumen.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2, sort_keys=True)
                                                + "\n", encoding="utf-8")
-    details = {"resumen": {k: summary[k] for k in ("resultados", "archivos", "errores", "por_regla")},
+    details = {"objetivo": objetivo,
+               "resumen": {k: summary[k] for k in ("resultados", "archivos", "errores", "por_regla")},
                "errores": errors[:20]}
     if rule_errors:
         status.write("sast", status.FALLO, started=t0,

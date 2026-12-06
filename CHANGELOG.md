@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.9.0 (Fase 9, 6-dic-2026)
+
+- Modo fuente: `prepare` copia el fuente a `/work/src` (con `.git`); Semgrep y PMD corren sobre el
+  fuente real (ruta y línea reales en la evidencia); `trivy fs` lee los lockfiles del fuente.
+- Etapa `correspondence`: clases y librerías propias del WAR sin fuente → ARQ-CORRESPONDENCIA.
+- `secrets` revisa el árbol del fuente y su historial git → CFG-SECRET-HISTORY.
+- Etapa `iac`: `trivy config` sin red sobre Dockerfile, k8s/Helm y Terraform → CFG-IAC-*.
+- Bandeja: `bandeja/analizar.sh` (Linux/WSL) y `Analizar.cmd` + `analizar.ps1` (Windows), con
+  `--vigilar`, versión por nombre de carpeta y comparación automática con la corrida anterior.
+- `scan --delivery-version` y `--overrides`; `doctor` solo revisa las imágenes de la versión en uso.
+
 ## 0.8.0 (Fase 7, 6-dic-2026)
 
 - `warscan.sh bundle` y `load` (también `warscan.ps1 load`): paquete para equipos sin internet con

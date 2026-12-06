@@ -20,7 +20,7 @@ from .masking import SecretRegistry, sanitize_text
 
 # Etapas del pipeline en el orden de la spec. Las que aún no existen dejan estado `pendiente`.
 PIPELINE_STAGES = (
-    "prepare", "deps", "bytecode", "decompile", "pmd", "sast", "frontend", "config", "secrets",
+    "prepare", "deps", "iac", "bytecode", "decompile", "pmd", "sast", "frontend", "correspondence", "config", "secrets",
     "sql", "license", "consolidate", "diff", "report", "canary-check",
 )
 
@@ -137,7 +137,8 @@ def _report() -> int:
                  "spotbugs_resumen.json", "spotbugs_seguridad.json", "pmd_resumen.json",
                  "pmd_violaciones.json", "semgrep_resumen.json", "semgrep_resultados.json",
                  "config_secretos.json", "secretos.json", "sql_resumen.json", "licencias.json",
-                 "front_inventario.json", "front_resumen.json", "retire.json"):
+                 "front_inventario.json", "front_resumen.json", "retire.json", "fuentes.json",
+                 "correspondencia.json", "iac.json"):
         src = paths.work() / name
         if src.is_file():
             _write_sanitized(src.read_text(encoding="utf-8"), out / name, registry)
@@ -390,6 +391,7 @@ COMMANDS = {
     "run-init": _run_init,
     "prepare": _prepare,
     "deps": lambda: _guarded("deps", "deps"),
+    "iac": lambda: _guarded("iac", "iac"),
     "consolidate": lambda: _guarded("consolidate", "consolidate"),
     "diff": lambda: _guarded("diff", "diff"),
     "bytecode": lambda: _guarded("bytecode", "jvm", "run_bytecode"),
@@ -397,6 +399,7 @@ COMMANDS = {
     "pmd": lambda: _guarded("pmd", "jvm", "run_pmd"),
     "sast": lambda: _guarded("sast", "sast"),
     "frontend": lambda: _guarded("frontend", "front"),
+    "correspondence": lambda: _guarded("correspondence", "correspondence"),
     "config": lambda: _guarded("config", "configstage", "run_config"),
     "secrets": lambda: _guarded("secrets", "configstage", "run_secrets"),
     "sql": lambda: _guarded("sql", "configstage", "run_sql"),

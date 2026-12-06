@@ -1,6 +1,6 @@
 # warscan (Windows, Docker Desktop + WSL2). Equivalente de warscan.sh.
 #
-#   .\warscan.ps1 scan <entrada> [-Out DIR] [-Project NOMBRE] [-Baseline findings.json]
+#   .\warscan.ps1 scan <entrada> [-Out DIR] [-Project NOMBRE] [-DeliveryVersion V] [-Baseline findings.json] [-Overrides DIR]
 #   .\warscan.ps1 diff <base\findings.json> -Actual <actual\findings.json> [-Out DIR]
 #   .\warscan.ps1 doctor | db-info | clean
 #   .\warscan.ps1 load <carpeta del paquete>   (paquete hecho con WARSCAN_BUNDLE_ZIP=gz)
@@ -15,6 +15,8 @@ param(
   [string]$Out = ".\out",
   [string]$Project = "default",
   [string]$Baseline = "",
+  [string]$DeliveryVersion = "",
+  [string]$Overrides = "",
   [string]$Actual = ""
 )
 $ErrorActionPreference = "Stop"
@@ -28,7 +30,7 @@ Get-Content .env | Where-Object { $_ -match '^\s*[^#].*=' } | ForEach-Object {
   Set-Item -Path "Env:$($k.Trim())" -Value $v.Trim()
 }
 if (-not $env:REGISTRY) { $env:REGISTRY = "local" }
-if (-not $env:WARSCAN_VERSION) { $env:WARSCAN_VERSION = "0.8.0" }
+if (-not $env:WARSCAN_VERSION) { $env:WARSCAN_VERSION = "0.9.0" }
 $Core = "$($env:REGISTRY)/warscan-core:$($env:WARSCAN_VERSION)"
 
 function Test-Compose {
@@ -51,6 +53,11 @@ function Invoke-Scan {
   $env:OUT_DIR = (New-Item -Force -ItemType Directory $Out).FullName
   $env:OUT_GID = "10001"   # Docker Desktop no aplica permisos POSIX a los bind mounts
   $env:PROJECT = $Project
+  $env:DELIVERY_VERSION = $DeliveryVersion
+  if ($Overrides) {
+    if (-not (Test-Path $Overrides -PathType Container)) { Fail "no existe la carpeta de overrides: $Overrides" }
+    $env:OVERRIDES_DIR = (Resolve-Path $Overrides).Path
+  }
   $env:BASELINE_DIR = ".\overrides"; $env:WARSCAN_BASELINE = ""
   if ($Baseline) {
     if (-not (Test-Path $Baseline -PathType Leaf)) { Fail "no existe la corrida base: $Baseline" }
@@ -83,6 +90,7 @@ function Invoke-Doctor {
     foreach ($line in Get-Content images.lock) {
       if (-not $line.Trim()) { continue }
       $ref, $id = $line -split ' ', 2
+      if (-not ($ref.EndsWith(":$($env:WARSCAN_VERSION)") -or $ref.EndsWith("/warscan-db:$($env:DB_TAG)"))) { continue }
       $have = docker image inspect -f '{{.Id}}' $ref 2>$null
       if ($have -eq $id) { Write-Host "  [OK] $ref" }
       else { Write-Host "  [XX] $ref`: esperado $id, encontrado $have"; $bad = $true }

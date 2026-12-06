@@ -172,6 +172,50 @@ def gitleaks(root: Path) -> tuple[list[dict], str | None]:
     return rows, None
 
 
+def git_history_blobs(repo: Path, dest: Path, max_blob: int = 2_000_000,
+                      max_commits: int = 5000) -> tuple[int, str | None]:
+    """Escribe en dest/<commit>/<ruta> cada versión ANTERIOR de un archivo que difiere de HEAD
+    (lo que Gitleaks en modo dir no ve). Lectura pura con dulwich: sin binario git ni red."""
+    try:
+        from dulwich.repo import Repo
+    except ImportError:
+        return 0, "dulwich no está en la imagen"
+    try:
+        r = Repo(str(repo))
+        head_blobs = set()
+        try:
+            head_tree = r[r.head()].tree
+            for e in r.object_store.iter_tree_contents(head_tree):
+                head_blobs.add(e.sha)
+        except KeyError:
+            pass
+        refs = [sha for name, sha in r.get_refs().items() if name.startswith((b"refs/heads/", b"refs/tags/"))
+                or name == b"HEAD"]
+        seen, n = set(), 0
+        for i, entry in enumerate(r.get_walker(include=list(set(refs)))):
+            if i >= max_commits:
+                break
+            c = entry.commit
+            for e in r.object_store.iter_tree_contents(c.tree):
+                if e.mode == 0o160000 or e.sha in head_blobs or e.sha in seen:   # submódulos: sin blob
+                    continue
+                seen.add(e.sha)
+                blob = r.object_store[e.sha]
+                data = blob.as_raw_string()
+                if len(data) > max_blob or b"\0" in data[:8000]:
+                    continue
+                path = e.path.decode("utf-8", "replace").lstrip("/")
+                if ".." in Path(path).parts:
+                    continue
+                target = dest / c.id.decode()[:12] / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+                n += 1
+        return n, None
+    except Exception as exc:  # noqa: BLE001 - repositorio corrupto o no estándar
+        return 0, f"historial git ilegible ({exc.__class__.__name__})"
+
+
 def run_secrets() -> int:
     t0 = time.time()
     work = paths.work()
@@ -183,9 +227,30 @@ def run_secrets() -> int:
     if err:
         errors.append(err)
     rows += [{**r, "archivo": f"wars/{r['archivo']}"} for r in gl]
+    # Modo fuente: árbol completo y, si viene .git, el historial (un secreto borrado sigue ahí).
+    src = work / "src"
+    hist_rows: list[dict] = []
+    if src.is_dir() and any(src.iterdir()):
+        rows += key_material(src, "src")
+        gl, err = gitleaks(src)
+        if err:
+            errors.append(err)
+        rows += [{**r, "archivo": f"src/{r['archivo']}"} for r in gl if "/.git/" not in f"/{r['archivo']}"]
+        for repo in sorted(d for d in src.iterdir() if (d / ".git").is_dir()):
+            with tempfile.TemporaryDirectory() as tmp:
+                n, herr = git_history_blobs(repo, Path(tmp))
+                if herr:
+                    errors.append(f"{repo.name}: {herr}")
+                    continue
+                gl, err = gitleaks(Path(tmp)) if n else ([], None)
+                if err:
+                    errors.append(err)
+                hist_rows += [{**r, "archivo": f"src/{repo.name}@{r['archivo']}", "tipo": "historial:" + r["tipo"]}
+                              for r in gl]
+    rows += hist_rows
     for r in rows:
         parts = r["archivo"].split("/")
-        r["war"] = parts[1] if len(parts) > 1 else "?"
+        r["war"] = parts[1].split("@")[0] if len(parts) > 1 else "?"
     (work / "secretos.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     items = []
     keys = [r for r in rows if r["tipo"] in ("keystore", "llave privada")]
@@ -197,7 +262,7 @@ def run_secrets() -> int:
                              evidence=[{"war": r["war"], "archivo": r["archivo"], "tipo": r["tipo"]} for r in keys],
                              recommendation="Sacar llaves y keystores del paquete; montarlos desde el servidor "
                                             "o un gestor de secretos y rotarlos.", sources=["secrets"]))
-    leaks = [r for r in rows if r["tipo"].startswith("gitleaks:")]
+    leaks = [r for r in rows if r["tipo"].startswith("gitleaks:")]   # el historial va aparte
     if leaks:
         items.append(Finding(id="CFG-SECRET-PATTERN", category="CFG", severity_raw="media",
                              title="Cadenas con forma de secreto en el paquete",
@@ -208,8 +273,21 @@ def run_secrets() -> int:
                                         "linea": r.get("linea")} for r in leaks],
                              recommendation="Confirmar cada coincidencia; si es real, retirarla y rotarla.",
                              sources=["gitleaks"], needs_confirmation=True))
+    if hist_rows:
+        items.append(Finding(id="CFG-SECRET-HISTORY", category="CFG", severity_raw="alta",
+                             title="Secretos en el historial de git del fuente",
+                             description=f"{len(hist_rows)} cadenas con forma de secreto en versiones anteriores "
+                                         "de archivos del repositorio entregado. Borrarlas del último commit no "
+                                         "las elimina: cualquiera con el repositorio las recupera.",
+                             components=sorted({r["war"] for r in hist_rows}),
+                             evidence=[{"war": r["war"], "archivo": r["archivo"], "tipo": r["tipo"],
+                                        "linea": r.get("linea")} for r in hist_rows],
+                             recommendation="Rotar los secretos y limpiar el historial (git filter-repo) antes de "
+                                            "volver a entregar el repositorio.",
+                             sources=["gitleaks"], needs_confirmation=True))
     findings.write(work, "secrets", items)
-    details = {"filas": len(rows), "keystores_o_llaves": len(keys), "gitleaks": len(leaks)}
+    details = {"filas": len(rows), "keystores_o_llaves": len(keys), "gitleaks": len(leaks),
+               "historial_git": len(hist_rows)}
     if errors:
         status.write("secrets", status.FALLO, started=t0, details={**details, "error": "; ".join(errors)})
     else:

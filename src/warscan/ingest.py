@@ -63,6 +63,8 @@ class Inventory:
     readme: list[str] = field(default_factory=list)
     fuentes: list[dict] = field(default_factory=list)     # raíces de código fuente detectadas
     despliegue: list[str] = field(default_factory=list)
+    despliegue_paths: list[tuple[Path, str]] = field(default_factory=list)   # no va al manifiesto
+    source_paths: list[tuple[Path, str, str]] = field(default_factory=list)  # (raíz, mostrada, tipo)
     git: list[str] = field(default_factory=list)
     rechazados: list[dict] = field(default_factory=list)
     otros: int = 0
@@ -112,6 +114,7 @@ def _scan_tree(root: Path, label: str, inv: Inventory, containers: list[tuple[Pa
                      "tipo": SOURCE_MARKERS[low]}
             if entry not in inv.fuentes:
                 inv.fuentes.append(entry)
+                inv.source_paths.append((p.parent, entry["raiz"], entry["tipo"]))
         if low.endswith(".war"):
             war_files.append((p, shown))
         elif low.endswith(".zip") and not label:
@@ -123,6 +126,7 @@ def _scan_tree(root: Path, label: str, inv: Inventory, containers: list[tuple[Pa
             inv.readme.append(shown)
         elif any(rx.search(rel) for rx in DEPLOY_PATTERNS):
             inv.despliegue.append(shown)
+            inv.despliegue_paths.append((p, shown))
         else:
             inv.otros += 1
 
@@ -220,3 +224,56 @@ def copy_sql(inv: Inventory, work: Path) -> list[str]:
         shutil.copyfile(src, dest / name)
         names.append(name)
     return names
+
+
+def _top_roots(paths: list[tuple[Path, str, str]]) -> list[tuple[Path, str, list[str]]]:
+    """Raíces de fuente sin anidar (un multi-módulo Maven es UNA raíz con sus módulos dentro)."""
+    out: list[tuple[Path, str, list[str]]] = []
+    for path, shown, tipo in sorted(paths, key=lambda t: (len(t[0].parts), str(t[0]))):
+        parent = next((o for o in out if path == o[0] or o[0] in path.parents), None)
+        if parent:
+            if tipo not in parent[2]:
+                parent[2].append(tipo)
+        else:
+            out.append((path, shown, [tipo]))
+    return out
+
+
+def copy_sources(inv: Inventory, work: Path, max_bytes: int) -> tuple[list[dict], list[str]]:
+    """Modo fuente (spec v2 §13.3): copia cada raíz de código a /work/src/<id>/ para las demás
+    etapas (que no montan /input). Salta dependencias y compilados (SKIP_DIRS) y enlaces; conserva
+    `.git` para revisar el historial. Devuelve (registro para fuentes.json, advertencias)."""
+    dest_root = work / "src"
+    if dest_root.exists():
+        shutil.rmtree(dest_root)
+    records, warnings, taken, total = [], [], set(), 0
+    for path, shown, tipos in _top_roots(inv.source_paths):
+        sid = safe_id(path.name if path.name not in ("", ".") else "fuente", taken)
+        dest = dest_root / sid
+        copied, skipped = 0, 0
+        stack_ = [path]
+        while stack_:
+            d = stack_.pop()
+            for p in sorted(d.iterdir()):
+                if p.is_symlink():
+                    continue
+                rel = p.relative_to(path)
+                if p.is_dir():
+                    if p.name in SKIP_DIRS and p.name != ".git":
+                        continue
+                    stack_.append(p)
+                    continue
+                size = p.stat().st_size
+                if total + size > max_bytes:
+                    skipped += 1
+                    continue
+                target = dest / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(p, target)
+                total += size
+                copied += 1
+        if skipped:
+            warnings.append(f"{shown}: {skipped} archivos no copiados (límite de tamaño del fuente)")
+        records.append({"id": sid, "raiz": shown, "tipos": sorted(tipos), "git": (dest / ".git").is_dir(),
+                        "archivos": copied, "omitidos_por_tamano": skipped})
+    return records, warnings

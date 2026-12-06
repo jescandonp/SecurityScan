@@ -89,7 +89,11 @@ def _image_ids() -> dict[str, str]:
 
 
 def _version_guess(manifest: dict) -> str:
+    import os
     import re
+    given = os.environ.get("DELIVERY_VERSION", "").strip()
+    if given:                                   # la bandeja la toma del nombre de la carpeta
+        return given
     for w in manifest.get("wars") or []:
         m = re.search(r"-(\d+(?:\.\d+)+)(?:[-.][A-Za-z0-9]+)?\.war$", w.get("nombre") or "")
         if m:
