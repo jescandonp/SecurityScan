@@ -217,6 +217,9 @@ _ASSIGN = re.compile(
 )
 
 
+_JSON_SCALAR = re.compile(r"-?\d+(?:\.\d+)?|true|false|null")
+
+
 def _assign_sub(m: re.Match) -> str:
     key = m.group("k").strip("\"'")
     if not is_sensitive_key(key):
@@ -230,6 +233,8 @@ def _assign_sub(m: re.Match) -> str:
         return m.group(0)  # abre un objeto/lista (JSON o YAML en línea): no es un valor
     if inner.startswith(("ref:", "${")) or "***" in inner:
         return m.group(0)
+    if not quoted and m.group("k")[:1] == '"' and _JSON_SCALAR.fullmatch(inner):
+        return m.group(0)  # número/booleano/null de JSON (contadores de estado): no es un secreto
     masked = mask_value(inner)
     if quoted:
         masked = raw[0] + masked + raw[0]

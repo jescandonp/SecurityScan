@@ -51,6 +51,7 @@ def run() -> int:
         r.fixed_suggested = depagg.pick_fixed(r.version, r.fixed)
     items = depagg.build_findings(rows)
     findings.write(work, "deps", items)
+    findings.write(work, "front-libs", depagg.build_front_findings(rows))
     (work / "cve_detalle.json").write_text(
         json.dumps([r.as_dict() for r in rows], ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         encoding="utf-8")

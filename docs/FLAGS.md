@@ -10,6 +10,21 @@ usarse. Se completa etapa por etapa.
   En análisis se pasa siempre `--jsrepo /db/retire/jsrepository.json` (formato **v5**).
 - `--includeOsv` y la consulta a deps.dev (`lib/depsdev.js`) hacen llamadas de red:
   **prohibidos**. Con `network_mode: none` fallarían de todos modos.
+- Fase 4 (validado 6-dic-2026 en contenedor, sin red): `retire --path <war> --jsrepo
+  /db/retire/jsrepository.json --outputformat json --outputpath <f> --exitwith 0 --ignore
+  WEB-INF,META-INF`. Detecta jQuery 3.4.1 por banner (CVE-2020-11022/11023). **No** detecta
+  SheetJS por el banner del bundle: esa versión la encuentra el inventario del front + Trivy.
+
+## Gitleaks 8.30.0 (Fase 4)
+
+- `gitleaks dir <ruta> --no-banner --redact --log-level error --report-format json
+  --report-path <f> --exit-code 0 --max-target-megabytes $GITLEAKS_MAX_MB`. Del reporte solo se
+  guardan archivo, regla y línea; `Secret`, `Match` y `Line` se descartan aunque vengan redactados.
+
+## Trivy sobre el front (Fase 4)
+
+- `trivy fs --scanners vuln --offline-scan --skip-db-update` sobre `/work/front_synth/<war>/`
+  (package-lock v3 sintético). Las filas salen marcadas `heuristica_front`.
 
 ## Grype 0.122.1
 

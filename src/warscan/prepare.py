@@ -13,7 +13,7 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from . import findings, ingest, paths, safezip, stack, status
+from . import findings, frontinv, ingest, paths, safezip, stack, status
 from .eol import DEFAULT_JAVA_PRODUCT, LABELS, PRODUCTS, EolDb, reference_date
 from .findings import Finding
 
@@ -111,6 +111,7 @@ def run() -> int:
         log.error("preparación detenida: %s", exc.reason)
         status.write("prepare", status.FALLO, started=t0, details={"error": exc.reason})
         return 0
+    ingest.copy_sql(inv, work)
     ok_wars = [w for w in inv.wars if w.estado == "desempaquetado"]
     rejected = [w for w in inv.wars if w.estado == "rechazado"] + inv.rechazados
     log.info("entrega %s: %d WAR desempaquetados, %d rechazados, %d raíces de fuente, %d SQL",
@@ -143,6 +144,19 @@ def run() -> int:
             rec.notas.append("execution_target fijado por configuración")
         notes += [f"{w.id}: {p}" for p in _extract_own_jars(rec, wdir, jars_root, limits)]
         records.append(rec)
+
+    # Inventario del front (spec v2 §5.3.4) → package-lock sintético para `deps`
+    synth = work / "front_synth"
+    if synth.exists():
+        shutil.rmtree(synth)
+    front_inv = {}
+    for rec in records:
+        if rec.front:
+            fi = frontinv.inventory(work / "wars" / rec.war, rec.front.get("angular"))
+            front_inv[rec.war] = fi
+            frontinv.write_synthetic(synth / rec.war, rec.war, fi["versiones"])
+    (work / "front_inventario.json").write_text(
+        json.dumps(front_inv, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     # EOL (RF-18)
     ref, ref_src = reference_date(db_dir)

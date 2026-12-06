@@ -69,3 +69,12 @@ rules:
 | `SPOTBUGS_HEAP_MB` | 3072 | Heap de SpotBugs por WAR (debe caber en `JVM_MEM_LIMIT`). |
 | `SAST_ENGINE` | semgrep | Único motor incluido en esta versión; otro valor es error de uso (código 2). |
 | `SAST_RULES_COMMUNITY` | on | `off` deja solo las reglas propias (p. ej. si algún día se usa fuera del equipo). |
+
+# Variables de la Fase 4 (`.env`)
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `GITLEAKS_MAX_MB` | 20 | Tamaño máximo por archivo que revisa Gitleaks en `secrets`. |
+
+La etapa `frontend` necesita las firmas de Retire.js en `warscan-db` (`/db/retire/jsrepository.json`,
+las trae `db.Dockerfile`). Sin ellas, y con un front en la entrega, la etapa falla (código 4, opcional).
