@@ -119,5 +119,7 @@ python -m pytest                       # unitarias + prueba de canarios en Pytho
 scripts/canary-docker.sh               # prueba de canarios dentro de los contenedores
 ```
 
+Prueba en Windows: `docs/PRUEBA_WINDOWS.md`.
+
 Documentación: `docs/FASE0.md` y `docs/FASE1.md` (resultados), `docs/CONFIG.md` (configuración), `docs/SUPUESTOS.md` (decisiones), `docs/FLAGS.md`
 (flags validados contra cada versión fijada).
