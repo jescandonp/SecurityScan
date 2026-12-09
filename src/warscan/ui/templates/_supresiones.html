@@ -1,0 +1,13 @@
+{% if supresiones %}
+<table><thead><tr><th>Hallazgo / huella / CVE</th><th>Justificación</th><th>Vence</th><th>Creada</th><th></th></tr></thead><tbody>
+{% for s in supresiones %}
+<tr {% if s.vencida %}class="vencida"{% endif %}>
+  <td>{{ s.nota_id or s.id or '' }} <code>{{ s.fingerprint or s.cve or '' }}</code></td>
+  <td>{{ s.reason }}</td>
+  <td>{{ s.expires }}{% if s.vencida %} <span class="bad">vencida</span>{% endif %}</td>
+  <td>{{ s.creado or '' }}</td>
+  <td><form method="post" action="/supresiones/quitar"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="p" value="{{ proyecto }}"><input type="hidden" name="indice" value="{{ s.indice }}"><input type="hidden" name="volver" value="{{ volver }}"><button class="sec">Quitar</button></form></td>
+</tr>
+{% endfor %}
+</tbody></table>
+{% else %}<p class="vacio">Sin supresiones.</p>{% endif %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Comparar {{ p }}{% endblock %}
+{% block body %}
+<p><a href="/corrida?p={{ p|url }}&r={{ r|url }}">← {{ p }} · {{ r }}</a></p>
+<h1>{{ p }}: {{ d.base.version }} → {{ d.actual.version }}</h1>
+<form method="get" action="/comparar" class="inline">
+  <input type="hidden" name="p" value="{{ p }}"><input type="hidden" name="r" value="{{ r }}">
+  <label>Comparar {{ r }} con <select name="con">{% for x in runs %}<option value="{{ x.run }}" {% if x.run == con %}selected{% endif %}>{{ x.run }} ({{ x.fecha }})</option>{% endfor %}</select></label>
+  <button class="sec">Cambiar</button>
+</form>
+<p class="nota">Bases de CVE: {{ d.base.bases or '—' }} → {{ d.actual.bases or '—' }}</p>
+{% if d.sin_cambios %}<p class="ok">Sin cambios frente a {{ con }}.</p>{% endif %}
+<div class="kpis">
+  <span class="kpi sev-alta"><b>{{ d.totales.nuevos }}</b>Nuevos</span>
+  <span class="kpi sev-baja"><b>{{ d.totales.resueltos }}</b>Resueltos</span>
+  <span class="kpi"><b>{{ d.totales.persistentes }}</b>Persistentes</span>
+  <span class="kpi"><b>{{ d.totales.cambio_severidad }}</b>Cambio de severidad</span>
+  <span class="kpi"><b>{{ d.totales.cve_nuevos_por_codigo }}</b>CVE nuevos por código</span>
+  <span class="kpi"><b>{{ d.totales.cve_nuevos_por_base }}</b>CVE nuevos por base</span>
+  <span class="kpi"><b>{{ d.totales.cve_resueltos }}</b>CVE resueltos</span>
+</div>
+{% for titulo, lista in [("Nuevos", d.hallazgos.nuevos), ("Resueltos", d.hallazgos.resueltos)] %}
+<h2>{{ titulo }}</h2>
+{% if lista %}<table><thead><tr><th>ID</th><th>Severidad</th><th>Título</th><th>Componentes</th></tr></thead><tbody>
+{% for f in lista %}<tr><td>{% if titulo == 'Nuevos' %}<a href="/hallazgo?p={{ p|url }}&r={{ r|url }}&id={{ f.id|url }}">{{ f.id }}</a>{% else %}{{ f.id }}{% endif %}</td><td class="sev-{{ f.severidad }}">{{ SEV_LABEL[f.severidad] }}</td><td>{{ f.titulo }}</td><td class="nota">{{ f.componentes[:3]|join(', ') }}</td></tr>{% endfor %}
+</tbody></table>{% else %}<p class="vacio">Ninguno.</p>{% endif %}
+{% endfor %}
+<h2>Cambio de severidad</h2>
+{% if d.hallazgos.cambio_severidad %}<table><thead><tr><th>ID</th><th>Antes</th><th>Ahora</th><th>Título</th></tr></thead><tbody>
+{% for c in d.hallazgos.cambio_severidad %}<tr><td>{{ c.id }}</td><td class="sev-{{ c.antes }}">{{ SEV_LABEL[c.antes] }}</td><td class="sev-{{ c.ahora }}">{{ SEV_LABEL[c.ahora] }}</td><td>{{ c.titulo }}</td></tr>{% endfor %}
+</tbody></table>{% else %}<p class="vacio">Ninguno.</p>{% endif %}
+<h2>Cambios de versión de librerías</h2>
+{% if d.cve.cambio_version %}<table><thead><tr><th>Librería</th><th>De</th><th>A</th></tr></thead><tbody>
+{% for c in d.cve.cambio_version %}<tr><td>{{ c.libreria }}</td><td>{{ c.de }}</td><td>{{ c.a }}</td></tr>{% endfor %}
+</tbody></table>{% else %}<p class="vacio">Ninguno.</p>{% endif %}
+{% for titulo, lista in [("CVE nuevos por cambio de código", d.cve.nuevos_por_codigo), ("CVE nuevos por actualización de la base", d.cve.nuevos_por_base), ("CVE resueltos", d.cve.resueltos)] %}
+<h2>{{ titulo }}</h2>
+{% if lista %}<table><thead><tr><th>CVE</th><th>Librería</th><th>Versión</th><th>Severidad</th><th>KEV</th></tr></thead><tbody>
+{% for c in lista[:300] %}<tr><td>{{ c.cve }}</td><td>{{ c.libreria }}</td><td>{{ c.version }}</td><td class="sev-{{ c.severidad }}">{{ SEV_LABEL[c.severidad] }}</td><td>{{ 'sí' if c.kev else '' }}</td></tr>{% endfor %}
+</tbody></table>{% if lista|length > 300 %}<p class="nota">Se muestran 300 de {{ lista|length }}.</p>{% endif %}{% else %}<p class="vacio">Ninguno.</p>{% endif %}
+{% endfor %}
+{% endblock %}

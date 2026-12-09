@@ -1,0 +1,30 @@
+{% include "_ejecutor.html" %}
+{% if en_curso %}
+<section class="tarjeta">
+<h2>{{ en_curso.entrega }}</h2>
+<p>Proyecto <strong>{{ en_curso.proyecto }}</strong> · versión <strong>{{ en_curso.version }}</strong>
+ · iniciado hace {{ en_curso.transcurrido_s|dur }} · origen {{ en_curso.origen or 'bandeja' }}</p>
+<ol class="etapas">
+{% for s in en_curso.etapas %}
+<li class="r-{{ s.resultado|replace(' ', '-') }}"><span>{{ s.etapa }}</span><em>{{ s.resultado }}{% if s.duracion_s %} · {{ s.duracion_s|dur }}{% endif %}</em></li>
+{% endfor %}
+</ol>
+<h3>Log (saneado, últimas líneas)</h3>
+<pre class="log">{% for l in log %}{{ l.ts }} {{ l.nivel }} [{{ l.etapa }}] {{ l.msg }}
+{% else %}(aún sin líneas){% endfor %}</pre>
+</section>
+{% else %}
+<p class="vacio">No hay ningún análisis corriendo.</p>
+{% endif %}
+<h2>Cola</h2>
+{% if trabajos %}
+<table><thead><tr><th>Encolado</th><th>Entrega</th><th>Proyecto</th><th>Versión</th><th>Opciones</th><th></th></tr></thead><tbody>
+{% for t in trabajos %}
+<tr><td>{{ t.id[:4] }}-{{ t.id[4:6] }}-{{ t.id[6:8] }} {{ t.id[9:11] }}:{{ t.id[11:13] }}</td><td>{{ t.entrega }}</td><td>{{ t.proyecto }}</td><td>{{ t.version }}</td>
+<td class="nota">base={{ t.base }}{% if t.db_tag %} · bases={{ t.db_tag }}{% endif %}{% if t.execution_target %} · destino={{ t.execution_target }}{% endif %}</td>
+<td><form method="post" action="/cola/cancelar"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ t.id }}"><button class="sec">Quitar</button></form></td></tr>
+{% endfor %}
+</tbody></table>
+{% else %}<p class="vacio">La cola está vacía.</p>{% endif %}
+<h2>Terminadas recientemente</h2>
+{% set corridas = recientes %}{% include "_corridas.html" %}

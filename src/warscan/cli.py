@@ -297,6 +297,7 @@ def _gate() -> int:
     d = paths.out() / "estado"
     states = status.read_all(d)
     usage, breached, extra = False, False, []
+    import yaml
     try:
         from .prepare import load_config
         ov_dir = Path(os.environ.get("WARSCAN_OVERRIDES", "/overrides"))
@@ -304,17 +305,19 @@ def _gate() -> int:
         project = os.environ.get("PROJECT", "default") or "default"
         import datetime as dt
 
-        import yaml
         pfile = next((p for p in (ov_dir / f"{project}.yaml", ov_dir / f"{project.lower()}.yaml") if p.is_file()), None)
         pdoc = yaml.safe_load(pfile.read_text(encoding="utf-8")) if pfile else None
-        sup, expired = gate.suppressions(pdoc if isinstance(pdoc, dict) else None, dt.date.today())
+        # Supresiones escritas por la consola (Fase 10), en archivo aparte para no reescribir el YAML a mano.
+        sfile = ov_dir / f"{project}.supresiones.yaml"
+        sdoc = yaml.safe_load(sfile.read_text(encoding="utf-8")) if sfile.is_file() else None
+        sup, expired = gate.suppressions(gate.merge_suppress(pdoc, sdoc), dt.date.today())
         for s in expired:
             extra.append(f"supresión {s['indice']} vencida el {s['expires']}: el hallazgo vuelve a contar")
         load = lambda n: json.loads((paths.out() / n).read_text(encoding="utf-8")) \
             if (paths.out() / n).is_file() else None  # noqa: E731
         breached, why = gate.evaluate_thresholds(load("findings.json"), load("diff.json"), pol, sup)
         extra += why
-    except (gate.PolicyError, ValueError) as exc:
+    except (gate.PolicyError, ValueError, yaml.YAMLError) as exc:
         usage = True
         extra.append(f"política de compuerta inválida: {exc}")
     code, reasons = gate.decide(states, usage_error=usage, threshold_breached=breached)
@@ -383,7 +386,10 @@ def _check_compose() -> int:
         print(f"compose: {e}", file=sys.stderr)
     if errors:
         return 2
-    print(f"compose: {len(cfg.get('services', {}))} servicios sin red y endurecidos (correcto)")
+    svcs = cfg.get("services", {})
+    ui = sorted(composecheck.UI_SERVICES & set(svcs))
+    print(f"compose: {len(svcs) - len(ui)} servicios sin red y endurecidos"
+          + (f"; consola ({', '.join(ui)}) solo en 127.0.0.1 y sin salida" if ui else "") + " (correcto)")
     return 0
 
 

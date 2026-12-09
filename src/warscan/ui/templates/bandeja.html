@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Bandeja{% endblock %}
+{% block body %}
+<h1>Bandeja</h1>
+<p class="nota">Deje cada entrega en <code>WARSCAN_HOME/bandeja/</code>, una carpeta por entrega con nombre
+<code>&lt;proyecto&gt;-&lt;versión&gt;</code> (o un .war/.zip suelto). La lista se actualiza sola.</p>
+<div hx-get="/parcial/bandeja" hx-trigger="every 10s" hx-swap="innerHTML">
+{% include "_bandeja.html" %}
+</div>
+{% endblock %}

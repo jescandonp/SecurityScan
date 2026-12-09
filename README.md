@@ -48,6 +48,18 @@ bandeja/analizar.sh init ~/warscan     # Windows: .\bandeja\analizar.ps1 init -H
 Informes en `informes/<proyecto>/<versión>_<fecha>/`, comparados con la corrida anterior del mismo
 proyecto. Detalle en `docs/FASE9.md`.
 
+## Consola web local
+
+```sh
+~/warscan/consola.sh                   # Windows: doble clic en C:\warscan\Consola.cmd
+# abre http://127.0.0.1:8088 · Bandeja, En curso, Historial, Hallazgo (suprimir), Estado
+./warscan.sh ui down                   # apaga la consola
+```
+
+La consola es el servicio `ui` del compose (imagen `warscan-ui`), publicado solo en 127.0.0.1 y
+sin socket de Docker: «Analizar» deja un archivo en `cola/` y lo ejecuta el script del host
+(`analizar.sh --consola`, que `consola.sh` deja corriendo). Detalle en `docs/FASE10.md`.
+
 ## Equipo sin internet (paquete)
 
 En la máquina de construcción (con las imágenes y `warscan-db` ya hechas):
@@ -94,7 +106,7 @@ con integridad sha512.
 ## Construcción
 
 ```sh
-scripts/build.sh all            # core, deps, jvm, sast → images.lock
+scripts/build.sh all            # core, deps, jvm, sast, ui → images.lock
 DB_DATE=2026-12-05 scripts/build.sh db   # única construcción que descarga bases
 scripts/build.sh db-vacia       # imagen de bases vacía, solo para pruebas de humo
 BUILD_CA=/ruta/bundle.pem NO_CACHE=1 scripts/build.sh all   # con proxy que inspecciona TLS

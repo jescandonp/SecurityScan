@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Historial{% endblock %}
+{% block body %}
+<h1>Historial{% if proyecto %} · {{ proyecto }}{% endif %}</h1>
+<p class="filtros">Proyecto:
+  <a href="/historial" {% if not proyecto %}class="on"{% endif %}>todos</a>
+  {% for p in proyectos %}<a href="/historial?proyecto={{ p|url }}" {% if p == proyecto %}class="on"{% endif %}>{{ p }}</a>{% endfor %}
+</p>
+{% include "_corridas.html" %}
+{% if proyecto %}
+<h2>Supresiones de {{ proyecto }}</h2>
+<p class="nota">Archivo <code>config/{{ proyecto }}.supresiones.yaml</code>. Solo afectan a la compuerta (código 1) desde la siguiente corrida; el informe sigue mostrando el hallazgo.</p>
+{% set volver = "/historial?proyecto=" ~ (proyecto|url) %}
+{% include "_supresiones.html" %}
+{% endif %}
+{% endblock %}

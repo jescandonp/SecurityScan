@@ -154,3 +154,8 @@ def test_json_counters_with_sensitive_words_are_kept():
     assert "abc123" not in out
     # En properties (clave sin comillas) un número sigue enmascarándose.
     assert "1234" not in sanitize_text("db.password=1234")
+
+
+def test_jdbc_oracle_inline_credentials():
+    out = sanitize_text("conexión jdbc:oracle:thin:scott/tiger@db.interna:1521/ORCL lista")
+    assert "tiger" not in out and "scott" not in out and out.endswith(" lista")

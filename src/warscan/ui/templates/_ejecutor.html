@@ -1,0 +1,5 @@
+{% if not ejecutor.activo %}
+<p class="aviso">El ejecutor no está activo{% if ejecutor.edad_s %} (último latido hace {{ ejecutor.edad_s|dur }}){% endif %}.
+Los trabajos quedan en la cola hasta que se inicie en el equipo: <code>Consola.cmd</code> (Windows) o
+<code>consola.sh</code> (Linux) en WARSCAN_HOME, o <code>analizar --consola</code>.</p>
+{% endif %}

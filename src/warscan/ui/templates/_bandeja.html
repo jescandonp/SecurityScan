@@ -1,0 +1,24 @@
+{% include "_ejecutor.html" %}
+{% if en_curso %}<p class="ok">Analizando <strong>{{ en_curso.entrega }}</strong> · <a href="/en-curso">ver progreso</a></p>{% endif %}
+{% if entregas %}
+<table>
+<thead><tr><th>Entrega</th><th>Tipo</th><th>Tamaño</th><th>Archivos</th><th>Estado de la copia</th><th></th></tr></thead>
+<tbody>
+{% for e in entregas %}
+<tr>
+  <td><strong>{{ e.nombre }}</strong><br><span class="nota">proyecto {{ e.proyecto or '¿?' }} · versión {{ e.version or '¿?' }}</span></td>
+  <td><span class="tipo {{ e.tipo }}">{{ e.tipo }}</span></td>
+  <td>{{ e.bytes|tam }}</td>
+  <td>{{ e.archivos }}</td>
+  <td>{% if e.listo %}<span class="ok">LISTO</span>{% elif e.quieta_s is not none and e.quieta_s < 60 %}<span class="warn">cambió hace {{ e.quieta_s }} s</span>{% else %}sin cambios{% endif %}</td>
+  <td>{% if e.en_cola %}<span class="nota">en cola</span>
+      {% elif not e.seguro %}<span class="warn">renombre: solo A-Z 0-9 . _ -</span>
+      {% else %}<a class="btn" href="/analizar?entrega={{ e.nombre|url }}">Analizar…</a>{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p class="vacio">La bandeja está vacía.</p>
+{% endif %}
+{% if trabajos %}<p class="nota">{{ trabajos|length }} trabajo(s) en cola · <a href="/en-curso">ver cola</a></p>{% endif %}

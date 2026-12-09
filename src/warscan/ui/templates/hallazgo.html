@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ f.id }}{% endblock %}
+{% block body %}
+<p><a href="/corrida?p={{ p|url }}&r={{ r|url }}">← {{ p }} · {{ r }}</a></p>
+<h1>{{ f.id }} <span class="sev-{{ f.severity_adjusted }}">{{ SEV_LABEL[f.severity_adjusted] }}</span></h1>
+<h2>{{ f.title }}</h2>
+<dl class="ficha">
+  <dt>Categoría</dt><dd>{{ f.category }}{% if f.referencia %} · referencia {{ f.referencia }}{% endif %}</dd>
+  <dt>Severidad del escáner</dt><dd>{{ SEV_LABEL[f.severity_raw] }}{% if f.adjust_reason %} · ajuste: {{ f.adjust_reason }}{% endif %}</dd>
+  <dt>A confirmar</dt><dd>{{ 'sí' if f.needs_confirmation else 'no' }}</dd>
+  <dt>Origen</dt><dd>{{ f.origen }} · {{ f.sources|join(', ') }}</dd>
+  <dt>Huella</dt><dd><code>{{ f.fingerprint }}</code></dd>
+  <dt>Descripción</dt><dd class="texto">{{ f.description }}</dd>
+  <dt>Componentes</dt><dd>{{ f.components|join(', ') or '—' }}</dd>
+  {% if f.cves %}<dt>CVE</dt><dd>{{ f.cves|join(', ') }}</dd>{% endif %}
+  {% if f.current_version or f.fixed_version %}<dt>Versión</dt><dd>{{ f.current_version or '—' }} → {{ f.fixed_version or '—' }}</dd>{% endif %}
+  <dt>Recomendación</dt><dd class="texto">{{ f.recommendation }}</dd>
+</dl>
+<h3>Evidencia (sin código)</h3>
+{% if f.evidence %}
+<table class="evidencia"><tbody>
+{% for ev in f.evidence[:200] %}
+<tr><td>{% for k, v in ev.items() %}<span class="ev"><b>{{ k }}</b> {{ v }}</span>{% endfor %}</td></tr>
+{% endfor %}
+</tbody></table>
+{% if f.evidence|length > 200 %}<p class="nota">Se muestran 200 de {{ f.evidence|length }}; el Excel trae todo.</p>{% endif %}
+{% else %}<p class="vacio">Sin evidencia registrada.</p>{% endif %}
+
+<h2>Supresión</h2>
+<p class="nota">Una supresión solo afecta a la compuerta (código 1) desde la próxima corrida del proyecto <strong>{{ p }}</strong>;
+el informe sigue mostrando el hallazgo. Se guarda en <code>config/{{ p }}.supresiones.yaml</code> por huella (vale entre versiones).</p>
+{% set supresiones = sup %}{% set proyecto = p %}{% set volver = "/hallazgo?p=" ~ (p|url) ~ "&r=" ~ (r|url) ~ "&id=" ~ (f.id|url) %}
+{% include "_supresiones.html" %}
+{% if not f.positive_control %}
+<form method="post" action="/suprimir" class="form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="p" value="{{ p }}"><input type="hidden" name="r" value="{{ r }}"><input type="hidden" name="id" value="{{ f.id }}">
+  {% if f.cves %}
+  <label>Alcance
+    <select name="cve"><option value="">Todo el hallazgo (huella {{ f.fingerprint }})</option>
+      {% for c in f.cves %}<option value="{{ c }}">Solo {{ c }}</option>{% endfor %}</select></label>
+  {% endif %}
+  <label>Justificación (obligatoria) <textarea name="reason" required minlength="10" maxlength="500" rows="3" placeholder="Por qué no aplica o qué lo mitiga, y quién lo aprobó"></textarea></label>
+  <label>Vence (obligatorio, máximo un año) <input type="date" name="expires" required min="{{ min_exp }}" max="{{ max_exp }}" value="{{ def_exp }}"></label>
+  <p><button type="submit">Suprimir</button></p>
+</form>
+{% endif %}
+{% endblock %}

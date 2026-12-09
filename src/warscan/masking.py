@@ -203,6 +203,8 @@ _JWT = re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{
 _AWS_KEY = re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")
 # Sin «\\»: dentro de JSON una URL termina antes de la comilla escapada (\\"), así que el
 # reemplazo no se come el escape y el JSON publicado sigue siendo válido.
+# Forma Oracle con credenciales en línea: jdbc:oracle:thin:usuario/clave@host (Fase 10).
+_JDBC_CRED = re.compile(r"(jdbc:[a-z0-9]+(?::[a-z0-9]+)*:)[^\s'\"<>;,\\/@:]+/[^\s'\"<>;,\\@]+@[^\s'\"<>;,\\]+", re.I)
 _JDBC_AT = re.compile(r"(jdbc:[a-z0-9]+(?::[a-z0-9]+)*:@)[^\s'\"<>;,\\]+", re.I)
 _URL = re.compile(r"\b([a-z][a-z0-9+.\-]*://)[^\s'\"<>\\]+", re.I)
 _IPV4 = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])")
@@ -251,6 +253,7 @@ def sanitize_text(text: str, registry: SecretRegistry | None = None) -> str:
     text = _PEM.sub("<llave privada PEM redactada>", text)
     text = _JWT.sub(lambda m: f"<jwt len={len(m.group(0))}>", text)
     text = _AWS_KEY.sub("<clave AWS redactada>", text)
+    text = _JDBC_CRED.sub(r"\1***", text)
     text = _JDBC_AT.sub(r"\1***", text)
     text = _URL.sub(r"\1***", text)
     text = _IPV4.sub("***", text)

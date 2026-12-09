@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Analizar {{ e.nombre }}{% endblock %}
+{% block body %}
+<h1>Analizar {{ e.nombre }}</h1>
+{% include "_ejecutor.html" %}
+<p class="nota">Tipo detectado: <strong>{{ e.tipo }}</strong> · {{ e.bytes|tam }} en {{ e.archivos }} archivos.
+El análisis corre sin red en el equipo; esta consola solo deja el trabajo en la cola.</p>
+<form method="post" action="/cola" class="form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="entrega" value="{{ e.nombre }}">
+  <label>Proyecto <input name="proyecto" value="{{ e.proyecto }}" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,119}"></label>
+  <label>Versión <input name="version" value="{{ e.version }}" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,119}" placeholder="p. ej. 1.9.24"></label>
+  <label>Base de datos de CVE
+    <select name="db_tag">
+      <option value="">La configurada ({{ ejecutor.db_tag or 'DB_TAG de .env' }})</option>
+      {% for t in ejecutor.db_tags_lista %}{% if t != ejecutor.db_tag %}<option value="{{ t }}">{{ t }}</option>{% endif %}{% endfor %}
+    </select></label>
+  <label>Destino de ejecución (execution_target)
+    <select name="execution_target">
+      {% for t in targets %}<option value="{{ t }}">{{ t or 'Detectar automáticamente' }}</option>{% endfor %}
+    </select></label>
+  <label>Comparar con
+    <select name="base">
+      <option value="auto">La corrida anterior del proyecto (automático)</option>
+      <option value="ninguna">No comparar</option>
+      {% for b in bases %}<option value="{{ b.run }}">{{ b.run }} ({{ b.fecha }})</option>{% endfor %}
+    </select></label>
+  <label class="check"><input type="checkbox" name="forzar" value="1" checked> La copia ya terminó: analizar sin esperar 60 s de estabilidad</label>
+  <p><button type="submit">Poner en cola</button> <a href="/bandeja">Cancelar</a></p>
+</form>
+{% endblock %}

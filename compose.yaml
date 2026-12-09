@@ -31,6 +31,7 @@ x-hardening: &hardening
     PDF_PAGE_SIZE: "${PDF_PAGE_SIZE:-letter}"
     WARSCAN_BASELINE: "${WARSCAN_BASELINE:-}"
     DELIVERY_VERSION: "${DELIVERY_VERSION:-}"
+    EXECUTION_TARGET: "${EXECUTION_TARGET:-}"
     WARSCAN_MAX_SOURCE_MB: "${WARSCAN_MAX_SOURCE_MB:-4096}"
 
 x-work: &work_volumes
@@ -72,7 +73,7 @@ services:
 
   prepare:            # ingest + unpack + stack
     <<: *hardening
-    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.9.0}
+    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.10.0}
     command: ["run-init", "prepare"]
     volumes:
       - work:/work
@@ -83,14 +84,14 @@ services:
 
   deps:
     <<: *hardening
-    image: ${REGISTRY:-local}/warscan-deps:${WARSCAN_VERSION:-0.9.0}
+    image: ${REGISTRY:-local}/warscan-deps:${WARSCAN_VERSION:-0.10.0}
     command: ["deps", "iac"]
     volumes: *work_volumes
     depends_on: {prepare: {condition: service_completed_successfully}}
 
   bytecode:
     <<: *hardening
-    image: ${REGISTRY:-local}/warscan-jvm:${WARSCAN_VERSION:-0.9.0}
+    image: ${REGISTRY:-local}/warscan-jvm:${WARSCAN_VERSION:-0.10.0}
     command: ["bytecode", "decompile", "pmd"]
     mem_limit: ${JVM_MEM_LIMIT:-8g}
     volumes: *work_volumes
@@ -98,21 +99,21 @@ services:
 
   sast:
     <<: *hardening
-    image: ${REGISTRY:-local}/warscan-sast:${WARSCAN_VERSION:-0.9.0}
+    image: ${REGISTRY:-local}/warscan-sast:${WARSCAN_VERSION:-0.10.0}
     command: ["sast", "frontend"]
     volumes: *work_volumes
     depends_on: {bytecode: {condition: service_completed_successfully}}
 
   config:
     <<: *hardening
-    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.9.0}
+    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.10.0}
     command: ["correspondence", "config", "secrets", "sql", "license"]
     volumes: *work_volumes
     depends_on: {deps: {condition: service_completed_successfully}}   # license usa el SBOM
 
   report:
     <<: *hardening
-    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.9.0}
+    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.10.0}
     command: ["consolidate", "diff", "report", "canary-check"]
     volumes:
       - work:/work
@@ -128,11 +129,58 @@ services:
   gate:
     <<: *hardening
     profiles: [gate]
-    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.9.0}
+    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.10.0}
     command: ["gate"]
     volumes:
       - {type: bind, source: "${OUT_DIR:?defina OUT_DIR}", target: /out, read_only: true}
       - {type: bind, source: "${OVERRIDES_DIR:-./overrides}", target: /overrides, read_only: true}
+
+  # ---------------------------------------------------------------- consola web local (Fase 10)
+  # `warscan.sh ui` / `warscan.ps1 ui`. Perfil aparte: `scan` nunca la arranca ni la detiene.
+  # Única excepción a network_mode none: necesita publicar el puerto, SOLO en 127.0.0.1, sobre una
+  # red sin salida (sin NAT). No monta el socket de Docker ni /input: lanzar = archivo en cola/.
+  ui-init:
+    # Crea status/ y logs/ en el volumen work para poder montarlos como subrutas antes de la 1.ª corrida.
+    <<: *hardening
+    profiles: [ui]
+    image: ${REGISTRY:-local}/warscan-core:${WARSCAN_VERSION:-0.10.0}
+    entrypoint: ["python", "-c", "import os; [os.makedirs(f'/work/{d}', exist_ok=True) for d in ('status', 'logs')]"]
+    volumes: ["work:/work"]
+
+  ui:
+    profiles: [ui]
+    image: ${REGISTRY:-local}/warscan-ui:${WARSCAN_VERSION:-0.10.0}
+    read_only: true
+    user: "10001:10001"
+    group_add: ["${HOME_GID:-10001}"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    pids_limit: 64
+    mem_limit: 512m
+    networks: [ui]
+    ports: ["127.0.0.1:${UI_PORT:-8088}:8088"]
+    environment:
+      UI_HOME: /warscan_home
+      UI_WORK: /work
+      UI_DB: /db
+    restart: unless-stopped
+    volumes:
+      - {type: bind, source: "${WARSCAN_HOME:-./.warscan-home-no-definido}/bandeja", target: /warscan_home/bandeja, read_only: true}
+      - {type: bind, source: "${WARSCAN_HOME:-./.warscan-home-no-definido}/informes", target: /warscan_home/informes, read_only: true}
+      - {type: bind, source: "${WARSCAN_HOME:-./.warscan-home-no-definido}/.estado", target: /warscan_home/.estado, read_only: true}
+      - {type: bind, source: "${WARSCAN_HOME:-./.warscan-home-no-definido}/cola", target: /warscan_home/cola}
+      - {type: bind, source: "${WARSCAN_HOME:-./.warscan-home-no-definido}/config", target: /warscan_home/config}
+      - {type: volume, source: work, target: /work/status, read_only: true, volume: {subpath: status}}
+      - {type: volume, source: work, target: /work/logs, read_only: true, volume: {subpath: logs}}
+      - {type: volume, source: db, target: /db, read_only: true}
+    depends_on: {ui-init: {condition: service_completed_successfully}}
+
+networks:
+  ui:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"   # sin salida a internet
 
 volumes:
   work: {}
