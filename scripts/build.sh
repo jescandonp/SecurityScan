@@ -1,7 +1,7 @@
 #!/bin/sh
 # Construye las imágenes de warscan desde cero a partir de versions.lock y actualiza images.lock.
 #
-#   scripts/build.sh [all|core|deps|jvm|sast|db|db-vacia] ...
+#   scripts/build.sh [all|core|deps|jvm|sast|ui|db|db-vacia] ...
 #
 # Variables:
 #   REGISTRY          prefijo de imagen (por defecto: local)
@@ -22,7 +22,7 @@ BASE_IMAGE=$(awk '/^\[base\]/{b=1;next} /^\[/{b=0} b && /^image *=/{gsub(/.*= *"
 case "$BASE_IMAGE" in *@sha256:*) ;; *) echo "build: la imagen base debe ir fijada por digest" >&2; exit 2;; esac
 
 set -- "${@:-all}"
-[ "$1" = all ] && set -- core deps jvm sast
+[ "$1" = all ] && set -- core deps jvm sast ui
 
 common_args() {
   printf '%s\n' --build-arg "BASE_IMAGE=$BASE_IMAGE" --build-arg "WARSCAN_VERSION=$WARSCAN_VERSION"
@@ -55,7 +55,7 @@ record() { # etiqueta
 
 for target in "$@"; do
   case "$target" in
-    core|deps|jvm|sast)
+    core|deps|jvm|sast|ui)
       tag="$REGISTRY/warscan-$target:$WARSCAN_VERSION"
       extra=""
       [ "$target" = jvm ] && extra="WITH_DEPENDENCY_CHECK=${WITH_DEPENDENCY_CHECK:-1}"

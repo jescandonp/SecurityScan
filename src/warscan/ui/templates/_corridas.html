@@ -1,0 +1,17 @@
+{% if corridas %}
+<table>
+<thead><tr><th>Fecha</th><th>Proyecto</th><th>Versión</th><th>Resultado</th>{% for s in SEVERITIES %}<th class="n">{{ SEV_LABEL[s] }}</th>{% endfor %}<th class="n">CVE</th><th>Informes</th><th></th></tr></thead>
+<tbody>
+{% for c in corridas %}
+<tr>
+  <td>{{ c.fecha }}</td><td>{{ c.proyecto }}</td><td>{{ c.version }}</td>
+  <td>{% set lab = c.codigo|codigo %}<span class="{{ lab[1] }}">{{ lab[0] }}</span></td>
+  {% for s in SEVERITIES %}<td class="n sev-{{ s }}">{{ c.por_severidad.get(s, '') if c.tiene_findings else '' }}</td>{% endfor %}
+  <td class="n">{{ c.cve_distintos if c.cve_distintos is not none else '' }}</td>
+  <td>{% if c.pdf %}<a href="/archivo?p={{ c.proyecto|url }}&r={{ c.run|url }}&f={{ c.pdf|url }}" target="_blank" rel="noopener">PDF</a>{% endif %}
+      {% if c.xlsx %} · <a href="/archivo?p={{ c.proyecto|url }}&r={{ c.run|url }}&f={{ c.xlsx|url }}">Excel</a>{% endif %}</td>
+  <td>{% if c.tiene_findings %}<a class="btn" href="/corrida?p={{ c.proyecto|url }}&r={{ c.run|url }}">Abrir</a>{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody></table>
+{% else %}<p class="vacio">Sin corridas.</p>{% endif %}

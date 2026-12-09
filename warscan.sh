@@ -2,7 +2,9 @@
 # warscan (Linux / WSL). Único requisito en el host: Docker con el plugin compose.
 #
 #   ./warscan.sh scan <entrada> [--out DIR] [--project NOMBRE] [--delivery-version V]
-#                      [--baseline findings.json] [--overrides DIR]
+#                      [--baseline findings.json] [--overrides DIR] [--db-tag AAAA-MM-DD]
+#                      [--execution-target weblogic|external|embedded|unknown]
+#   ./warscan.sh ui [up|down|logs]   consola web local en http://127.0.0.1:8088 (WARSCAN_HOME)
 #   ./warscan.sh diff <base/findings.json> <actual/findings.json> [--out DIR]
 #   ./warscan.sh doctor        versiones, IDs de imagen vs images.lock, red y compose
 #   ./warscan.sh db-info       manifiesto de la imagen de bases en uso
@@ -19,7 +21,7 @@ cd "$HERE"
 # shellcheck disable=SC1091
 set -a; . ./.env; set +a
 REGISTRY=${REGISTRY:-local}
-WARSCAN_VERSION=${WARSCAN_VERSION:-0.9.0}
+WARSCAN_VERSION=${WARSCAN_VERSION:-0.10.0}
 CORE="$REGISTRY/warscan-core:$WARSCAN_VERSION"
 
 die() { echo "warscan: $*" >&2; exit 2; }
@@ -33,7 +35,7 @@ compose_ok() {
 cmd_scan() {
   [ $# -ge 1 ] || die "uso: warscan.sh scan <entrada> [--out DIR] [--project NOMBRE]"
   input=$1; shift
-  out="./out"; project="default"; baseline=""; DELIVERY_VERSION=""
+  out="./out"; project="default"; baseline=""; DELIVERY_VERSION=""; EXECUTION_TARGET=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --delivery-version) DELIVERY_VERSION=$2; shift 2 ;;
@@ -42,6 +44,11 @@ cmd_scan() {
       --out) out=$2; shift 2 ;;
       --baseline) baseline=$2; shift 2 ;;
       --project) project=$2; shift 2 ;;
+      --db-tag) case "$2" in ''|*[!A-Za-z0-9._-]*) die "etiqueta de bases inválida: $2" ;; esac
+                docker image inspect "$REGISTRY/warscan-db:$2" >/dev/null 2>&1 || die "no existe $REGISTRY/warscan-db:$2"
+                DB_TAG=$2; shift 2 ;;
+      --execution-target) case "$2" in weblogic|external|embedded|unknown) EXECUTION_TARGET=$2 ;;
+                            *) die "execution-target inválido: $2" ;; esac; shift 2 ;;
       *) die "opción desconocida: $1" ;;
     esac
   done
@@ -69,7 +76,7 @@ cmd_scan() {
     WARSCAN_IMAGE_IDS="$WARSCAN_IMAGE_IDS$img=$(docker image inspect -f '{{.Id}}' "$REGISTRY/warscan-$img:$WARSCAN_VERSION" 2>/dev/null || echo ausente);"
   done
   WARSCAN_IMAGE_IDS="${WARSCAN_IMAGE_IDS}db=$(docker image inspect -f '{{.Id}}' "$REGISTRY/warscan-db:$DB_TAG" 2>/dev/null || echo ausente)"
-  export INPUT_DIR INPUT_ONLY OUT_DIR OUT_GID PROJECT WARSCAN_IMAGE_IDS DELIVERY_VERSION
+  export INPUT_DIR INPUT_ONLY OUT_DIR OUT_GID PROJECT WARSCAN_IMAGE_IDS DELIVERY_VERSION DB_TAG EXECUTION_TARGET
   echo "warscan: entrada=$INPUT_DIR salida=$OUT_DIR proyecto=$PROJECT bases=$DB_TAG"
   rc=0
   docker compose up --abort-on-container-failure --remove-orphans report || rc=$?
@@ -108,7 +115,7 @@ cmd_doctor() {
   docker run --rm --network none "$CORE" netcheck || bad=1
   echo "== compose.yaml efectivo"
   INPUT_DIR=${INPUT_DIR:-/nonexistent} OUT_DIR=${OUT_DIR:-/nonexistent} \
-    docker compose --profile gate config --format json \
+    docker compose --profile gate --profile ui config --format json \
     | docker run --rm -i --network none "$CORE" check-compose || bad=1
   if [ "$bad" -ne 0 ]; then echo "doctor: HAY PROBLEMAS; no ejecute análisis" >&2; exit 2; fi
   echo "doctor: todo en verde"
@@ -156,6 +163,8 @@ cmd_bundle() {
   docker image inspect "$dbref" >/dev/null 2>&1 || die "no existe $dbref"
   ext=$(zip_ext); z=$(zip_cmd)
   refs=""; for img in core deps jvm sast; do refs="$refs $REGISTRY/warscan-$img:$WARSCAN_VERSION"; done
+  # La consola (Fase 10) viaja si está construida.
+  docker image inspect "$REGISTRY/warscan-ui:$WARSCAN_VERSION" >/dev/null 2>&1 && refs="$refs $REGISTRY/warscan-ui:$WARSCAN_VERSION"
   echo "== imágenes de herramientas"
   # shellcheck disable=SC2086
   docker save $refs | $z > "$out/warscan-$WARSCAN_VERSION-images.tar.$ext"
@@ -197,7 +206,41 @@ cmd_load() {
 cmd_clean() {
   printf "Esto borra los volúmenes work y db de warscan (material confidencial). ¿Continuar? [s/N] "
   read -r ans
-  case "$ans" in s|S|si|sí|SI) docker compose --profile gate down -v --remove-orphans ;; *) echo "cancelado" ;; esac
+  case "$ans" in
+    s|S|si|sí|SI) INPUT_DIR=/nonexistent OUT_DIR=/nonexistent \
+                    docker compose --profile gate --profile ui down -v --remove-orphans ;;
+    *) echo "cancelado" ;;
+  esac
+}
+
+# Consola web local (Fase 10). Corre como servicio `ui` del compose, publicada solo en 127.0.0.1.
+# No lanza análisis: los deja en WARSCAN_HOME/cola/ y los toma el ejecutor del host
+# (bandeja/analizar.sh --consola, que `consola.sh` arranca junto con este servicio).
+cmd_ui() {
+  action=${1:-up}
+  export INPUT_DIR=/nonexistent OUT_DIR=/nonexistent       # no se usan; compose los exige
+  case "$action" in
+    up)
+      WARSCAN_HOME=${WARSCAN_HOME:-$HOME/warscan}
+      [ -d "$WARSCAN_HOME/bandeja" ] || die "no existe $WARSCAN_HOME/bandeja (ejecute: bandeja/analizar.sh init)"
+      WARSCAN_HOME=$(cd "$WARSCAN_HOME" && pwd)
+      for d in cola config .estado informes; do mkdir -p "$WARSCAN_HOME/$d"; done
+      chmod 2770 "$WARSCAN_HOME/cola" "$WARSCAN_HOME/config" 2>/dev/null || true   # el contenedor escribe por grupo
+      HOME_GID=$(stat -c %g "$WARSCAN_HOME/cola" 2>/dev/null || echo 10001)
+      ref="$REGISTRY/warscan-ui:$WARSCAN_VERSION"
+      have=$(docker image inspect -f '{{.Id}}' "$ref" 2>/dev/null || echo ausente)
+      [ "$have" != ausente ] || die "no existe $ref (scripts/build.sh ui, o cargue un paquete que la traiga)"
+      want=$(awk -v r="$ref" '$1 == r {print $2}' images.lock 2>/dev/null)
+      [ -z "$want" ] || [ "$want" = "$have" ] || die "$ref no coincide con images.lock; ejecute doctor"
+      export WARSCAN_HOME HOME_GID
+      docker compose --profile ui up -d ui
+      echo "consola: http://127.0.0.1:${UI_PORT:-8088}  (WARSCAN_HOME=$WARSCAN_HOME)"
+      echo "consola: los análisis los ejecuta '$WARSCAN_HOME/consola.sh' o 'bandeja/analizar.sh --consola'"
+      ;;
+    down) docker compose --profile ui rm -f -s ui ui-init ;;
+    logs) docker compose --profile ui logs --tail 200 ui ;;
+    *) die "uso: warscan.sh ui [up|down|logs]" ;;
+  esac
 }
 
 sub=${1:-}; [ $# -gt 0 ] && shift
@@ -209,5 +252,6 @@ case "$sub" in
   doctor) cmd_doctor ;;
   db-info) cmd_dbinfo ;;
   clean) cmd_clean ;;
-  *) sed -n '2,14p' "$0"; exit 2 ;;
+  ui) cmd_ui "$@" ;;
+  *) sed -n '2,17p' "$0"; exit 2 ;;
 esac

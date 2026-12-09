@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Estado{% endblock %}
+{% block body %}
+<h1>Estado</h1>
+<section class="tarjeta">
+<h2>Ejecutor en el equipo</h2>
+{% set ejecutor = st.ejecutor %}
+{% if ejecutor.activo %}<p class="ok">Activo (modo {{ ejecutor.modo or '—' }}, último latido hace {{ ejecutor.edad_s|dur }}).</p>{% else %}{% include "_ejecutor.html" %}{% endif %}
+<p class="nota">warscan {{ ejecutor.warscan or '—' }} · bases disponibles: {{ ejecutor.db_tags_lista|join(', ') or '—' }}</p>
+</section>
+<section class="tarjeta">
+<h2>Base de datos de CVE</h2>
+<p>Etiqueta en uso: <strong>{{ st.db_tag or 'sin sembrar' }}</strong>{% if st.db_vacia %} <span class="bad">(imagen vacía: solo para pruebas)</span>{% endif %}
+{% if st.db_edad_dias is not none %} · antigüedad {{ st.db_edad_dias }} días{% endif %}</p>
+{% if st.db_alerta %}<p class="aviso">La base de CVE tiene más de 7 días o no tiene fecha. Construya una nueva <code>warscan-db</code> (scripts/build.sh db) en un equipo con internet y cárguela.</p>{% endif %}
+<p class="nota">Bases incluidas: {{ st.db_bases|join(', ') or '—' }} · construida {{ st.db_construida or '—' }}. Es la base sembrada en el volumen por la última corrida.</p>
+</section>
+<section class="tarjeta">
+<h2>Espacio en disco (WARSCAN_HOME)</h2>
+{% if st.disco %}<p>{{ st.disco.libre|tam }} libres de {{ st.disco.total|tam }}{% if st.disco.libre < 10 * 1024 * 1024 * 1024 %} <span class="bad">· menos de 10 GB</span>{% endif %}</p>{% else %}<p class="vacio">No disponible.</p>{% endif %}
+</section>
+<section class="tarjeta">
+<h2>Versiones de herramientas</h2>
+{% if st.herramientas %}
+<p class="nota">Según la última corrida ({{ st.herramientas_de.proyecto }} {{ st.herramientas_de.run }}).</p>
+<table><tbody>{% for k, v in st.herramientas.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="vacio">Aún no hay corridas.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ p }} {{ s.version }}{% endblock %}
+{% block body %}
+<h1>{{ p }} {{ s.version }} <span class="nota">· {{ s.fecha }}</span></h1>
+<p>Entrega {{ meta.tipo_entrega or s.tipo or '—' }} · bases {{ s.bases or '—' }} · warscan {{ meta.warscan }} ·
+{% set lab = s.codigo|codigo %}<span class="{{ lab[1] }}">{{ lab[0] }}</span></p>
+<p class="acciones">
+  {% if s.pdf %}<a class="btn" href="/archivo?p={{ p|url }}&r={{ r|url }}&f={{ s.pdf|url }}" target="_blank" rel="noopener">PDF</a>{% endif %}
+  {% if s.html %}<a class="btn sec" href="/archivo?p={{ p|url }}&r={{ r|url }}&f={{ s.html|url }}" target="_blank" rel="noopener">HTML</a>{% endif %}
+  {% if s.xlsx %}<a class="btn sec" href="/archivo?p={{ p|url }}&r={{ r|url }}&f={{ s.xlsx|url }}">Excel</a>{% endif %}
+  {% if anterior %}<a class="btn" href="/comparar?p={{ p|url }}&r={{ r|url }}">Comparar con la anterior ({{ anterior }})</a>{% endif %}
+</p>
+<div class="kpis">
+{% for sv in SEVERITIES %}<a class="kpi sev-{{ sv }} {% if sev == sv %}on{% endif %}" href="/corrida?p={{ p|url }}&r={{ r|url }}&sev={{ sv }}"><b>{{ resumen.por_severidad.get(sv, 0) }}</b>{{ SEV_LABEL[sv] }}</a>{% endfor %}
+<a class="kpi {% if not sev %}on{% endif %}" href="/corrida?p={{ p|url }}&r={{ r|url }}"><b>{{ resumen.hallazgos }}</b>Todos</a>
+<span class="kpi"><b>{{ resumen.cve_distintos }}</b>CVE ({{ resumen.cve_kev or 0 }} KEV)</span>
+</div>
+{% if s.diff_totales %}<p class="nota">Frente a la base: {{ s.diff_totales.nuevos }} nuevos · {{ s.diff_totales.resueltos }} resueltos · {{ s.diff_totales.cambio_severidad }} con cambio de severidad.</p>{% endif %}
+<table>
+<thead><tr><th>ID</th><th>Severidad</th><th>Título</th><th>Componentes</th><th></th></tr></thead>
+<tbody>
+{% for f in findings %}
+<tr {% if f.positive_control %}class="positivo"{% endif %}>
+  <td><a href="/hallazgo?p={{ p|url }}&r={{ r|url }}&id={{ f.id|url }}">{{ f.id }}</a></td>
+  <td class="sev-{{ f.severity_adjusted }}">{{ SEV_LABEL[f.severity_adjusted] }}{% if f.severity_raw != f.severity_adjusted %} <span class="nota">(escáner {{ SEV_LABEL[f.severity_raw] }})</span>{% endif %}</td>
+  <td>{{ f.title }}{% if f.needs_confirmation %} <span class="nota">· a confirmar</span>{% endif %}{% if f.positive_control %} <span class="ok">· control positivo</span>{% endif %}</td>
+  <td class="nota">{{ f.components[:3]|join(', ') }}{% if f.components|length > 3 %} +{{ f.components|length - 3 }}{% endif %}</td>
+  <td>{% if f.fingerprint in suprimidas %}<span class="nota">suprimido</span>{% endif %}</td>
+</tr>
+{% else %}<tr><td colspan="5" class="vacio">Sin hallazgos con este filtro.</td></tr>
+{% endfor %}
+</tbody></table>
+{% endblock %}

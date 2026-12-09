@@ -71,6 +71,18 @@ def policy(cfg: dict | None) -> dict:
     return {"mode": raw["mode"], "fail_on": sev, "fail_on_kev": bool(raw.get("fail_on_kev"))}
 
 
+def merge_suppress(*docs) -> dict:
+    """Une las listas `suppress:` del YAML del proyecto y de `<proyecto>.supresiones.yaml` (consola)."""
+    items: list = []
+    for d in docs:
+        if d is None:
+            continue
+        if not isinstance(d, dict):
+            raise PolicyError("archivo de supresiones inválido: se espera un mapa con 'suppress:'")
+        items += d.get("suppress") or []
+    return {"suppress": items}
+
+
 def suppressions(doc: dict | None, today) -> tuple[list[dict], list[dict]]:
     """`suppress:` del YAML del proyecto: id, huella o cve + reason + expires (obligatorios).
     Devuelve (vigentes, vencidas). Una vencida no suprime (reactiva el hallazgo)."""

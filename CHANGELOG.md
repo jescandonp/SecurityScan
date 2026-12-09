@@ -1,5 +1,22 @@
 # Cambios
 
+## 0.10.0 (Fase 10, 9-dic-2026)
+
+- Consola web local `warscan-ui` (FastAPI + Jinja2 + htmx local) como servicio `ui` del compose,
+  publicada solo en `127.0.0.1:8088`: Bandeja (tipo, tamaño, **Analizar** con proyecto, versión,
+  base de CVE, `execution_target` y corrida base), En curso (etapas, tiempo, log saneado, cola),
+  Historial (conteos por severidad, PDF/Excel, **Comparar** con cualquier corrida), Hallazgo
+  (evidencia sin código, **Suprimir** con justificación y vencimiento) y Estado (versiones, edad de
+  la base de CVE con alerta > 7 días, espacio libre, ejecutor).
+- Sin socket de Docker: la consola escribe trabajos en `WARSCAN_HOME/cola/` y los ejecuta el
+  script del host (`analizar.sh --consola` / `analizar.ps1 -Consola`); `consola.sh` / `Consola.cmd`
+  levantan ambos con un clic. `--vigilar` también atiende la cola.
+- `warscan.sh ui [up|down|logs]` (y `warscan.ps1 ui`); `scan --db-tag` y `--execution-target`.
+- Compuerta: une `suppress:` del YAML del proyecto con `config/<proyecto>.supresiones.yaml`.
+- `check-compose`: la consola es el único servicio con red, solo en 127.0.0.1, red sin salida, sin
+  escritura fuera de `cola/` y `config/`, y del volumen `work` solo `status/` y `logs/`.
+- Saneador: oculta credenciales en línea de JDBC Oracle (`jdbc:oracle:thin:usuario/clave@host`).
+
 ## 0.9.0 (Fase 9, 6-dic-2026)
 
 - Modo fuente: `prepare` copia el fuente a `/work/src` (con `.git`); Semgrep y PMD corren sobre el

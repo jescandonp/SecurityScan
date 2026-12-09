@@ -141,7 +141,8 @@ def run() -> int:
 
     # Stack por WAR
     records = []
-    target_override = cfg.get("execution_target")
+    # La consola (Fase 10) puede fijarlo por corrida: EXECUTION_TARGET manda sobre warscan.yaml.
+    target_override = os.environ.get("EXECUTION_TARGET", "").strip() or cfg.get("execution_target")
     if target_override and target_override not in VALID_TARGETS:
         status.write("prepare", status.FALLO, started=t0,
                      details={"error": f"execution_target inválido: {target_override}", "uso": True})
